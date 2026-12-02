@@ -169,6 +169,8 @@ Already set by the style (do not change): {fixed}
         unload_ollama(&s.ai.base_url, &s.ai.model).await;
     }
     let reply = reply?;
+    tracing::debug!(target: "phantom_engine::fields", "model reply for style {style_id}:
+{reply}");
     let json = extract_json(&reply).context("the model did not reply with a JSON object; try again or use a bigger model")?;
     let mut fields: std::collections::BTreeMap<String, serde_json::Value> = style.defaults.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
     let known: std::collections::HashSet<&str> = defs.iter().map(|f| f.key).collect();
