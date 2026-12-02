@@ -113,6 +113,13 @@ pub struct Reel {
     /// The idea the script was written from.
     #[serde(default)]
     pub idea: String,
+    /// Style id from the catalog (e.g. "reddit", "quiz"); empty = plain preset.
+    #[serde(default)]
+    pub style: String,
+    /// The preset's own fields (headline, rows, colours, …), keyed by field key.
+    /// Values are JSON strings, numbers or booleans; missing keys use the preset default.
+    #[serde(default)]
+    pub fields: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl Reel {
@@ -128,6 +135,8 @@ impl Reel {
             created: Utc::now(),
             posted: Vec::new(),
             idea: String::new(),
+            style: String::new(),
+            fields: Default::default(),
         }
     }
 

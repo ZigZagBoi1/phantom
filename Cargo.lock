@@ -2494,6 +2494,8 @@ dependencies = [
  "anyhow",
  "fontdb",
  "phantom-core",
+ "serde",
+ "serde_json",
  "tiny-skia",
  "tracing",
 ]

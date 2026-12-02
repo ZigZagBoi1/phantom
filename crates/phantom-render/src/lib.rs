@@ -1,34 +1,176 @@
-//! Reel rendering. Each preset implements [`Preset`] and draws one frame at a
-//! time into a [`tiny_skia::Pixmap`]; [`encode`] streams those frames to ffmpeg
-//! as raw RGBA, where they are composited over an optional background clip,
-//! mixed with the voice and music, and encoded.
+//! Reel rendering.
+//!
+//! Every theme is a [`Preset`] that draws one frame at time `t` onto a
+//! [`canvas::Canvas`] (an HTML-Canvas-2D-style API). [`encode`] streams those
+//! frames to ffmpeg as raw RGBA, where they are composited over an optional
+//! background clip, mixed with the voice and music, and encoded.
 
+pub mod canvas;
 pub mod encode;
+pub mod gfx3d;
 pub mod presets;
+pub mod styles;
 pub mod text;
 
-use phantom_core::{Reel, Word};
-use tiny_skia::Pixmap;
+use std::collections::BTreeMap;
 
+use phantom_core::{Reel, Word};
+use serde_json::Value;
+
+pub use canvas::Canvas;
 pub use encode::{render_reel, RenderInput, RenderOptions};
+
+/// Frame size every preset is designed for (the old app's `D` × `se`).
+pub const W: f32 = 1080.0;
+pub const H: f32 = 1920.0;
 
 /// Everything a preset needs to draw a frame.
 pub struct FrameCtx<'a> {
     pub reel: &'a Reel,
+    /// Field values: the reel's own, falling back to the preset's defaults.
+    pub fields: &'a BTreeMap<String, Value>,
     /// Word timeline (from the voice, or spread evenly over the script timings).
     pub words: &'a [Word],
+    /// Seconds since the start of the reel.
     pub t: f32,
+    /// Total length of the reel in seconds.
+    pub duration: f32,
     pub width: u32,
     pub height: u32,
     pub fonts: &'a text::Fonts,
-    /// True when a background clip will be composited underneath: draw captions only.
+    /// True when a background clip will be composited underneath: draw no opaque background.
     pub transparent: bool,
 }
 
+impl FrameCtx<'_> {
+    /// Text field (`_e(fields, key)` in the old code). Numbers are formatted.
+    pub fn text(&self, key: &str) -> String {
+        match self.fields.get(key) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => String::new(),
+            Some(v) => v.to_string(),
+        }
+    }
+    /// Number field with a default (`cn(fields, key, def)`).
+    pub fn num(&self, key: &str, def: f32) -> f32 {
+        match self.fields.get(key) {
+            Some(Value::Number(n)) => n.as_f64().map_or(def, |v| v as f32),
+            Some(Value::String(s)) => s.trim().parse().unwrap_or(def),
+            Some(Value::Bool(b)) => *b as u8 as f32,
+            _ => def,
+        }
+    }
+    /// Boolean field.
+    pub fn flag(&self, key: &str) -> bool {
+        match self.fields.get(key) {
+            Some(Value::Bool(b)) => *b,
+            Some(Value::String(s)) => matches!(s.as_str(), "true" | "1" | "yes" | "on"),
+            Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0) != 0.0,
+            _ => false,
+        }
+    }
+    /// Non-empty lines of a multi-line field (`Nc(fields, key)`).
+    pub fn lines(&self, key: &str) -> Vec<String> {
+        self.text(key).lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
+    }
+    /// Lines of a field split into `|` columns (trimmed).
+    pub fn rows(&self, key: &str) -> Vec<Vec<String>> {
+        self.lines(key).iter().map(|l| l.split('|').map(|c| c.trim().to_string()).collect()).collect()
+    }
+}
+
+/// Kind of a preset field, shown as the matching control in the UI.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum FieldKind {
+    Text,
+    LongText,
+    /// One item per line; `help` describes the `|` columns.
+    Lines,
+    Number { min: f32, max: f32, step: f32 },
+    Select { options: Vec<String> },
+    Color,
+    Toggle,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FieldDef {
+    pub key: &'static str,
+    pub label: &'static str,
+    #[serde(flatten)]
+    pub kind: FieldKind,
+    pub default: Value,
+    pub help: &'static str,
+}
+
+impl FieldDef {
+    pub fn text(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self { key, label, kind: FieldKind::Text, default: Value::String(default.into()), help: "" }
+    }
+    pub fn long(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self { key, label, kind: FieldKind::LongText, default: Value::String(default.into()), help: "" }
+    }
+    pub fn lines(key: &'static str, label: &'static str, default: &str, help: &'static str) -> Self {
+        Self { key, label, kind: FieldKind::Lines, default: Value::String(default.into()), help }
+    }
+    pub fn number(key: &'static str, label: &'static str, default: f32, min: f32, max: f32, step: f32) -> Self {
+        Self { key, label, kind: FieldKind::Number { min, max, step }, default: serde_json::json!(default), help: "" }
+    }
+    pub fn select(key: &'static str, label: &'static str, default: &str, options: &[&str]) -> Self {
+        Self {
+            key,
+            label,
+            kind: FieldKind::Select { options: options.iter().map(|s| s.to_string()).collect() },
+            default: Value::String(default.into()),
+            help: "",
+        }
+    }
+    pub fn color(key: &'static str, label: &'static str, default: &str) -> Self {
+        Self { key, label, kind: FieldKind::Color, default: Value::String(default.into()), help: "" }
+    }
+    pub fn toggle(key: &'static str, label: &'static str, default: bool) -> Self {
+        Self { key, label, kind: FieldKind::Toggle, default: Value::Bool(default), help: "" }
+    }
+    pub fn with_help(mut self, help: &'static str) -> Self {
+        self.help = help;
+        self
+    }
+}
+
+/// A line the voice reads, and when.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Narration {
+    pub at: f32,
+    pub text: String,
+}
+
 pub trait Preset: Send + Sync {
+    /// Scene id, e.g. `"list"`, `"story"`, `"diorama"`.
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
-    fn draw(&self, ctx: &FrameCtx, frame: &mut Pixmap);
+    /// One-line description for the gallery.
+    fn about(&self) -> &'static str { "" }
+    /// Editable fields with their defaults.
+    fn fields(&self) -> Vec<FieldDef> { Vec::new() }
+    /// Instructions for the AI on how to fill the fields (formats of `lines` fields etc.).
+    fn ai_help(&self) -> &'static str { "" }
+    /// Length of the reel in seconds for these field values.
+    fn duration(&self, ctx: &FrameCtx) -> f32 { ctx.reel.duration().max(3.0) }
+    /// What the voice reads. Default: the reel's script lines.
+    fn narration(&self, ctx: &FrameCtx) -> Vec<Narration> {
+        ctx.reel.script.iter().map(|l| Narration { at: l.seconds, text: l.say.clone().unwrap_or_else(|| l.text.replace('*', "")) }).collect()
+    }
+    /// Draw the frame at `ctx.t`.
+    fn draw(&self, ctx: &FrameCtx, c: &mut Canvas);
+}
+
+/// Merge `reel.fields` over the preset's defaults.
+pub fn resolve_fields(preset: &dyn Preset, reel: &Reel) -> BTreeMap<String, Value> {
+    let mut m: BTreeMap<String, Value> = preset.fields().into_iter().map(|f| (f.key.to_string(), f.default)).collect();
+    for (k, v) in &reel.fields {
+        m.insert(k.clone(), v.clone());
+    }
+    m
 }
 
 /// Index of the script line active at time `t`.

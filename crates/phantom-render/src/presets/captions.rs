@@ -1,16 +1,6 @@
-//! Built-in presets. Each lives in its own type; register new ones in [`all`].
-
 use tiny_skia::{Color, Paint, Pixmap, Rect, Transform};
 
-use crate::{text, FrameCtx, Preset};
-
-pub fn all() -> Vec<Box<dyn Preset>> {
-    vec![Box::new(Captions)]
-}
-
-pub fn by_id(id: &str) -> Option<Box<dyn Preset>> {
-    all().into_iter().find(|p| p.id() == id)
-}
+use crate::{text, Canvas, FrameCtx, Preset};
 
 /// Word-by-word captions in the style top Shorts use: two or three words at a
 /// time, thick outline, the spoken word pops and turns yellow; `*marked*` words
@@ -70,7 +60,10 @@ impl Preset for Captions {
     fn id(&self) -> &'static str { "captions" }
     fn name(&self) -> &'static str { "Captions" }
 
-    fn draw(&self, ctx: &FrameCtx, pix: &mut Pixmap) {
+    fn about(&self) -> &'static str { "Word-by-word captions over your footage or a gradient, timed to the voice." }
+
+    fn draw(&self, ctx: &FrameCtx, c: &mut Canvas) {
+        let pix = &mut c.pix;
         if !ctx.transparent {
             gradient(ctx, pix);
         }

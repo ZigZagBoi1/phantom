@@ -4,9 +4,8 @@ use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 use phantom_core::{Encoder, Reel, Word};
-use tiny_skia::Pixmap;
 
-use crate::{presets, text::Fonts, FrameCtx};
+use crate::{presets, text::Fonts, Canvas, FrameCtx};
 
 pub struct RenderOptions {
     pub ffmpeg: PathBuf,
@@ -52,10 +51,14 @@ pub fn render_reel(reel: &Reel, input: &RenderInput, out: &Path, opts: &RenderOp
     let preset = presets::by_id(&reel.preset).with_context(|| format!("unknown preset '{}'", reel.preset))?;
     let fonts = Fonts::load()?;
     let (w, h) = reel.aspect.size();
-    let duration = if input.duration > 0.0 { input.duration } else { reel.duration() };
-    let frames = (duration * opts.fps as f32).ceil().max(1.0) as u32;
+    let fields = crate::resolve_fields(preset.as_ref(), reel);
     let words = if input.words.is_empty() { crate::words_from_script(reel) } else { input.words.clone() };
     let transparent = input.background.is_some();
+    let mk = |t: f32, duration: f32| FrameCtx {
+        reel, fields: &fields, words: &words, t, duration, width: w, height: h, fonts: &fonts, transparent,
+    };
+    let duration = if input.duration > 0.0 { input.duration } else { preset.duration(&mk(0.0, 0.0)) };
+    let frames = (duration * opts.fps as f32).ceil().max(1.0) as u32;
 
     let mut cmd = Command::new(&opts.ffmpeg);
     cmd.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
@@ -112,12 +115,11 @@ pub fn render_reel(reel: &Reel, input: &RenderInput, out: &Path, opts: &RenderOp
     tracing::debug!(?cmd, "ffmpeg");
     let mut ff = cmd.spawn().with_context(|| format!("starting ffmpeg ({}) — is it installed?", opts.ffmpeg.display()))?;
     let mut stdin = ff.stdin.take().context("ffmpeg stdin")?;
-    let mut pix = Pixmap::new(w, h).context("allocating frame")?;
     for f in 0..frames {
-        pix.fill(if transparent { tiny_skia::Color::TRANSPARENT } else { tiny_skia::Color::BLACK });
-        let ctx = FrameCtx { reel, words: &words, t: f as f32 / fps as f32, width: w, height: h, fonts: &fonts, transparent };
-        preset.draw(&ctx, &mut pix);
-        if stdin.write_all(pix.data()).is_err() {
+        let mut canvas = Canvas::new(w, h);
+        canvas.clear(if transparent { tiny_skia::Color::TRANSPARENT } else { tiny_skia::Color::BLACK });
+        preset.draw(&mk(f as f32 / fps as f32, duration), &mut canvas);
+        if stdin.write_all(canvas.pix.data()).is_err() {
             break; // ffmpeg exited; its stderr explains why
         }
         if let Some(cb) = &opts.on_progress {

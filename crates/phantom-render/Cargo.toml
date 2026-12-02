@@ -9,6 +9,11 @@ license.workspace = true
 phantom-core.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
-tiny-skia = "0.11"
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia = { version = "0.11", features = ["png-format"] }
 ab_glyph = "0.2"
 fontdb = "0.22"
+
+[dev-dependencies]
+serde_json.workspace = true
