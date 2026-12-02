@@ -59,6 +59,10 @@ pub(super) fn field_defs() -> Vec<FieldDef> {
 }
 
 impl Preset for Space {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "space" }
     fn name(&self) -> &'static str { "Space what-if" }
     fn about(&self) -> &'static str { "A space what-if told line by line over drawn planets, suns and a floating astronaut." }

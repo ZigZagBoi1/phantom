@@ -147,6 +147,10 @@ fn draw_story(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Story {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str {
         "story"
     }

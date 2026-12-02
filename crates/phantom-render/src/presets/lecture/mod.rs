@@ -293,6 +293,10 @@ fn draw_lecture(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Lecture {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "lecture" }
     fn name(&self) -> &'static str { "Lecture" }
     fn about(&self) -> &'static str { "The AI character teaches at a board; each line's diagram lands on the board as it is said." }

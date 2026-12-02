@@ -80,10 +80,13 @@ pub async fn audit(s: &Settings, reel: &Reel, out: &Path) -> Result<AuditReport>
     }
 
     // Sound.
-    if r.sfx_cues == 0 {
+    // Only scenes that had sound in v1.5.1 (an sfx / bed field) are expected to have it.
+    let wants = |k: &str| phantom_render::presets::by_id(&reel.preset).is_some_and(|p| p.fields().iter().any(|f| f.key == k));
+    let field_off = |k: &str| reel.fields.get(k).is_some_and(|v| v == &serde_json::Value::Bool(false) || v.as_str() == Some("none"));
+    if wants("sfx") && !field_off("sfx") && r.sfx_cues == 0 {
         r.issues.push("no sound effects".into());
     }
-    if !r.music {
+    if (wants("bed") || reel.preset == "captions") && !field_off("bed") && !r.music {
         r.issues.push("no music bed".into());
     }
 

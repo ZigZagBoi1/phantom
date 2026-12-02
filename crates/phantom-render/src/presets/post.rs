@@ -17,6 +17,10 @@ const K0: f32 = W - 120.0;
 const AO: f32 = 48.0;
 
 impl Preset for Post {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { ID }
     fn name(&self) -> &'static str { "Post card" }
     fn about(&self) -> &'static str { "A social post types itself out, numbers tick up, a punchline lands." }

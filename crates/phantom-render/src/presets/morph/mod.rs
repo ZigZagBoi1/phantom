@@ -810,6 +810,10 @@ fn draw_morph(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Morph {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "morph" }
     fn name(&self) -> &'static str { "UI morph" }
     fn about(&self) -> &'static str { "One shape springs through UI states on the beat while a cursor clicks each change." }

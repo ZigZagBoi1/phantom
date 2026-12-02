@@ -677,6 +677,10 @@ fn draw_clip(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Clip {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "clip" }
     fn name(&self) -> &'static str { "Clip" }
     fn about(&self) -> &'static str { "A clip or screen recording framed for 9:16, with a hook, stamps, zoom punches and captions." }

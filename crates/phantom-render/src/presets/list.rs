@@ -11,6 +11,10 @@ pub struct List;
 const ID: &str = "list";
 
 impl Preset for List {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { ID }
     fn name(&self) -> &'static str { "Top-N list" }
     fn about(&self) -> &'static str { "Headline, then repo-style rows land one per beat." }

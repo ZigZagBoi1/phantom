@@ -57,6 +57,10 @@ fn chunks(words: &[&crate::Word]) -> Vec<(usize, usize)> {
 }
 
 impl Preset for Captions {
+    /// No effect cues; a soft ambient bed that dips under each spoken line.
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::words_plan(ctx, "ambient", 0.35)
+    }
     fn id(&self) -> &'static str { "captions" }
     fn name(&self) -> &'static str { "Captions" }
 

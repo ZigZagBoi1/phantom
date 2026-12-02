@@ -19,6 +19,10 @@ const BF: f32 = 34.0;
 const N1: f32 = 52.0;
 
 impl Preset for Terminal {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { ID }
     fn name(&self) -> &'static str { "Terminal" }
     fn about(&self) -> &'static str { "A dev terminal types commands and prints results under a hook." }

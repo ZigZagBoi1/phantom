@@ -907,6 +907,10 @@ fn draw_tv(e: &mut Canvas, fr: &kit::Frame, transparent: bool) {
 }
 
 impl Preset for Tv {
+    /// The shared builder plus the `tv` toon stings and action sounds.
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::plan_from_beats(ctx, &kit::beats(ctx.fields), &crate::audio::Style::detect(ctx.fields).with_toon("tv"))
+    }
     fn id(&self) -> &'static str {
         "tv"
     }

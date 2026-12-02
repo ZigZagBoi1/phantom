@@ -1041,6 +1041,10 @@ fn draw_narrated(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Narrated {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "narrated" }
     fn name(&self) -> &'static str { "Narrated" }
     fn about(&self) -> &'static str { "Reddit-story and greentext narration over a satisfying background, with word-by-word captions." }

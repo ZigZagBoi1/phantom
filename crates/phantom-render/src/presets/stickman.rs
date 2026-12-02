@@ -22,6 +22,10 @@ use sets::{draw_set, li, night_sky, set_palette, weather, whip_lines, Set, SetPa
 pub struct Stickman;
 
 impl Preset for Stickman {
+    /// The shared builder over this scene's voiced timeline (stick-figure props, knocks, entrances).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::plan_from_beats(ctx, &voiced_beats(ctx.fields), &crate::audio::Style::detect(ctx.fields))
+    }
     fn id(&self) -> &'static str { "stickman" }
     fn name(&self) -> &'static str { "Stickman" }
     fn about(&self) -> &'static str { "Hand-drawn ink figures act out each line in simple places, with props, captions and a pop word." }

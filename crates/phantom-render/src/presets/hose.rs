@@ -1517,6 +1517,10 @@ fn draw_hose(e: &mut Canvas, fr: &kit::Frame, transparent: bool) {
 }
 
 impl Preset for Hose {
+    /// The shared builder plus the `hose` toon stings and action sounds.
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::plan_from_beats(ctx, &kit::beats(ctx.fields), &crate::audio::Style::detect(ctx.fields).with_toon("hose"))
+    }
     fn id(&self) -> &'static str {
         "hose"
     }

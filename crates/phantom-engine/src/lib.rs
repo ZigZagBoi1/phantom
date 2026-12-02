@@ -394,6 +394,13 @@ pub fn pick_file(dir: &str, exts: &[&str]) -> Option<PathBuf> {
     files.choose(&mut rand::thread_rng()).cloned()
 }
 
+/// The bundled CC0 sound-effect pack (`assets/sfx`), or `PHANTOM_SFX_DIR`.
+pub fn sfx_dir() -> PathBuf {
+    std::env::var_os("PHANTOM_SFX_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/sfx")))
+}
+
 pub const VIDEO_EXTS: &[&str] = &["mp4", "mov", "webm", "mkv", "m4v"];
 pub const AUDIO_EXTS: &[&str] = &["mp3", "wav", "m4a", "ogg", "flac", "opus"];
 
@@ -415,6 +422,26 @@ pub async fn produce(s: &Settings, reel: &mut Reel, out: &Path, progress: Progre
     }
     input.background = pick_file(&s.backgrounds_dir, VIDEO_EXTS);
     input.music = pick_file(&s.music_dir, AUDIO_EXTS);
+
+    // Sound effects, synthesized music bed and ambience, mixed with the voice.
+    progress("sound", 0.0);
+    let info = phantom_render::scene_info(reel)?;
+    let mut plan = info.audio;
+    plan.duration = plan.duration.max(input.duration).max(info.duration);
+    if input.music.is_some() {
+        plan.bed = None; // the user's own track replaces the synthesized bed
+    }
+    if !plan.cues.is_empty() || plan.bed.is_some() || plan.ambience.is_some() {
+        let mixed = workdir.join("mix.wav");
+        let voice = input.voice.clone();
+        let sfx_dir = sfx_dir();
+        let m2 = mixed.clone();
+        tokio::task::spawn_blocking(move || phantom_render::audio::mix(&plan, voice.as_deref(), &sfx_dir, &m2)).await??;
+        input.voice = Some(mixed);
+        if input.duration <= 0.0 {
+            input.duration = info.duration;
+        }
+    }
 
     let reel2 = reel.clone();
     let out2 = out.to_path_buf();

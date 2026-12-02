@@ -12,6 +12,10 @@ pub struct Stats;
 const ID: &str = "stats";
 
 impl Preset for Stats {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { ID }
     fn name(&self) -> &'static str { "Big numbers" }
     fn about(&self) -> &'static str { "One giant number per beat, counting up, with a glitch hit." }

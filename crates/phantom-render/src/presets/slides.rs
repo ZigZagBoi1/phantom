@@ -18,6 +18,10 @@ const VU: f32 = 1500.0; // vu
 const NM: f32 = 1548.0; // nM
 
 impl Preset for Slides {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "slides" }
     fn name(&self) -> &'static str { "Slides" }
     fn about(&self) -> &'static str { "A carousel of clean text, picture and photo slides, one idea per slide." }

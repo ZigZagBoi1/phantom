@@ -875,6 +875,10 @@ fn draw_pixel(e: &mut Canvas, f: &kit::Frame, transparent: bool) {
 }
 
 impl Preset for Pixel {
+    /// The shared builder plus the `pixel` toon stings and action sounds.
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::plan_from_beats(ctx, &kit::beats(ctx.fields), &crate::audio::Style::detect(ctx.fields).with_toon("pixel"))
+    }
     fn id(&self) -> &'static str {
         "pixel"
     }

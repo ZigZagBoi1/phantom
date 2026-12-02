@@ -1828,6 +1828,10 @@ fn draw_diorama(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Diorama {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "diorama" }
     fn name(&self) -> &'static str { "Diorama" }
     fn about(&self) -> &'static str { "A tiny 3D block of land that each line builds on: buildings rise, cars drive in, seasons and years go by." }

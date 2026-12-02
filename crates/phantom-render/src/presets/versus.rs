@@ -19,6 +19,10 @@ const WF: f32 = 880.0;
 const JO: f32 = 220.0;
 
 impl Preset for Versus {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { ID }
     fn name(&self) -> &'static str { "Versus" }
     fn about(&self) -> &'static str { "Two columns, rows tick in, verdict at the end." }

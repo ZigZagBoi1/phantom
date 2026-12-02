@@ -1116,6 +1116,10 @@ fn draw_cutaway(c: &mut Canvas, f: &Frame, transparent: bool) {
 }
 
 impl Preset for Cutaway {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "cutaway" }
     fn name(&self) -> &'static str { "Cutaway build" }
     fn about(&self) -> &'static str { "A backyard cut open like a cake: each line digs in a pool, a basement, a bunker... with a running total." }

@@ -514,6 +514,10 @@ pub(crate) fn beat_narration(fields: &std::collections::BTreeMap<String, serde_j
 }
 
 impl Preset for Duo {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "duo" }
     fn name(&self) -> &'static str { "Duo explainer" }
     fn about(&self) -> &'static str { "An asker and the AI character trade lines at a desk; a board drops down with the parts." }

@@ -59,6 +59,10 @@ pub(super) fn field_defs() -> Vec<FieldDef> {
 }
 
 impl Preset for Ps2 {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "ps2" }
     fn name(&self) -> &'static str { "PS2 skit" }
     fn about(&self) -> &'static str { "A low-poly PS2-era cutscene skit: two or three characters talk in a cafe, office, street, bar..." }

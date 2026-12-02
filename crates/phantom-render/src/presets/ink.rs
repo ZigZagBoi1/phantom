@@ -462,6 +462,10 @@ fn draw_ink(c: &mut Canvas, f: &kit::Frame, transparent: bool) {
 }
 
 impl Preset for Ink {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str {
         "ink"
     }

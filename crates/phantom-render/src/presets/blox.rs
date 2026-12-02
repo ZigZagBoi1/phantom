@@ -63,6 +63,10 @@ pub(super) fn field_defs() -> Vec<FieldDef> {
 }
 
 impl Preset for Blox {
+    /// Effects from the beats, place ambience and the `bed` field (the shared builder).
+    fn audio(&self, ctx: &crate::FrameCtx) -> crate::audio::AudioPlan {
+        crate::audio::default_plan(ctx)
+    }
     fn id(&self) -> &'static str { "blox" }
     fn name(&self) -> &'static str { "Blox" }
     fn about(&self) -> &'static str { "A blocky 3D avatar (or two) acts each line out in a brick world, with bubbles, signs and big pop words." }
