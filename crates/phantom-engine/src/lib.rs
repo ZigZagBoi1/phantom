@@ -276,7 +276,10 @@ pub async fn write_fields(s: &Settings, idea: &str, style_id: &str) -> Result<(S
     // Review pass: the model checks its draft against the scene's rules and fixes it.
     if required.iter().all(|k| got.contains_key(*k)) {
         msgs.push(Message::assistant(serde_json::Value::Object(got.clone()).to_string()));
-        msgs.push(Message::user(REVIEW_PROMPT.to_string()));
+        msgs.push(Message::user(format!(
+            "{REVIEW_PROMPT}\n\nThe video MUST stay about: {idea}\nKeep the same story, characters and jokes from your draft. \
+             Fix only the problems in the checklist; do not write a different story."
+        )));
         match provider.chat(&msgs).await {
             Ok(reply) => {
                 tracing::debug!(target: "phantom_engine::fields", "review reply for style {style_id}:
@@ -328,6 +331,8 @@ const REVIEW_PROMPT: &str = "Review your JSON line by line against the scene rul
 5. Labels, numbers and stamps must be real facts from this story; never leave an example's value (years, percentages) in.
 6. Every line moves the story forward; the first line hooks; the last line pays it off.
 7. Each line names what's on screen, and the props/shot of that line show exactly that.
+8. Narration is what a narrator or character SAYS to the viewer. Never describe the camera, music, cuts, fades or the screen
+   (no 'the camera whips', 'the music swells', 'fade to black'): use the shot and sound flags for those.
 Reply with ONLY the corrected JSON object, same keys.";
 
 /// First balanced `{...}` in a model reply (handles ```json fences and prose around it).

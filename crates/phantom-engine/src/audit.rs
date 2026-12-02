@@ -90,6 +90,33 @@ pub async fn audit(s: &Settings, reel: &Reel, out: &Path) -> Result<AuditReport>
         r.issues.push("no music bed".into());
     }
 
+    // Topic: did the script stay about the idea it was written from?
+    if !reel.idea.trim().is_empty() && !info.narration.is_empty() {
+        const SKIP: &[&str] = &[
+            "about", "which", "their", "there", "these", "those", "thinks", "starts", "every", "being", "would", "could",
+            "should", "after", "before", "while", "where", "when", "what", "with", "from", "that", "this", "your", "they",
+            "them", "have", "into", "once", "used",
+        ];
+        let said = norm(&info.narration.iter().map(|n| n.text.as_str()).collect::<Vec<_>>().join(" "));
+        let keys: Vec<String> = norm(&reel.idea)
+            .split_whitespace()
+            .filter(|w| w.len() >= 4 && !SKIP.contains(w))
+            .map(|w| w.trim_end_matches('s').to_string())
+            .collect();
+        let hits = keys.iter().filter(|k| said.contains(k.as_str())).count();
+        if !keys.is_empty() && hits * 3 < keys.len() {
+            r.issues.push(format!("the script drifted off topic (mentions {hits} of {} key words from the idea)", keys.len()));
+        }
+    }
+    // Narration that describes the edit instead of telling the story.
+    const EDIT_TALK: &[&str] = &["the camera", "music swells", "fade to black", "fades to black", "the screen", "cut to"];
+    if let Some((n, p)) = info.narration.iter().find_map(|n| {
+        let l = n.text.to_lowercase();
+        EDIT_TALK.iter().find(|p| l.contains(**p)).map(|p| (n, p))
+    }) {
+        r.issues.push(format!("narration describes the edit (\"{p}\"): {}", n.text));
+    }
+
     // Script.
     for (k, v) in &reel.fields {
         if k.starts_with('_') {
