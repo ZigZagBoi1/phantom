@@ -18,7 +18,7 @@ Phantom is the open-source rewrite of *Krypt Marketo* (v1.5.1).
 
 ```powershell
 # prerequisites: Rust 1.80+, ffmpeg on PATH
-git clone https://github.com/OWNER/phantom
+git clone https://github.com/ZigZagBoi1/phantom
 cd phantom
 cargo run --release
 ```
