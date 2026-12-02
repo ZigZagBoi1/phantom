@@ -37,6 +37,9 @@ enum Cmd {
         /// Style id (see the gallery); default "captions".
         #[arg(short, long, default_value = "captions")]
         style: String,
+        /// Use this AI model for this video only (e.g. gemma4:12b).
+        #[arg(short, long)]
+        model: Option<String>,
         /// Output file (default: the media folder).
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -66,13 +69,16 @@ async fn main() -> Result<()> {
     let store = open_store(cli.db)?;
     match cli.cmd {
         Cmd::Serve { addr } => api::serve(store, &addr).await,
-        Cmd::Make { idea, style, out } => make(store, idea, style, out).await,
+        Cmd::Make { idea, style, model, out } => make(store, idea, style, model, out).await,
         Cmd::Doctor => doctor(store).await,
     }
 }
 
-async fn make(mut store: Store, idea: String, style: String, out: Option<PathBuf>) -> Result<()> {
-    let s = store.db.settings.clone();
+async fn make(mut store: Store, idea: String, style: String, model: Option<String>, out: Option<PathBuf>) -> Result<()> {
+    let mut s = store.db.settings.clone();
+    if let Some(m) = model {
+        s.ai.model = m;
+    }
     eprintln!("✍  writing script with {} …", s.ai.model);
     let mut reel = Reel::new(idea.chars().take(60).collect::<String>(), "captions");
     reel.idea = idea.clone();
@@ -106,6 +112,9 @@ async fn make(mut store: Store, idea: String, style: String, out: Option<PathBuf
     reel.status = phantom_core::ReelStatus::Ready;
     store.db.reels.insert(0, reel);
     store.save()?;
+    if let Some(a) = &reel.audit {
+        eprintln!("   audit: {}", a);
+    }
     println!("{}", path.display());
     Ok(())
 }
