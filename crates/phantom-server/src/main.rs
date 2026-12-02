@@ -40,6 +40,9 @@ enum Cmd {
         /// Use this AI model for this video only (e.g. gemma4:12b).
         #[arg(short, long)]
         model: Option<String>,
+        /// Use these field values (a JSON file) instead of asking the AI to write them.
+        #[arg(long)]
+        fields: Option<PathBuf>,
         /// Output file (default: the media folder).
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -69,12 +72,12 @@ async fn main() -> Result<()> {
     let store = open_store(cli.db)?;
     match cli.cmd {
         Cmd::Serve { addr } => api::serve(store, &addr).await,
-        Cmd::Make { idea, style, model, out } => make(store, idea, style, model, out).await,
+        Cmd::Make { idea, style, model, fields, out } => make(store, idea, style, model, fields, out).await,
         Cmd::Doctor => doctor(store).await,
     }
 }
 
-async fn make(mut store: Store, idea: String, style: String, model: Option<String>, out: Option<PathBuf>) -> Result<()> {
+async fn make(mut store: Store, idea: String, style: String, model: Option<String>, fields: Option<PathBuf>, out: Option<PathBuf>) -> Result<()> {
     let mut s = store.db.settings.clone();
     if let Some(m) = model {
         s.ai.model = m;
@@ -82,7 +85,13 @@ async fn make(mut store: Store, idea: String, style: String, model: Option<Strin
     eprintln!("✍  writing script with {} …", s.ai.model);
     let mut reel = Reel::new(idea.chars().take(60).collect::<String>(), "captions");
     reel.idea = idea.clone();
-    if style == "captions" {
+    if let Some(path) = fields {
+        let def = phantom_render::styles::by_id(&style);
+        reel.style = style.clone();
+        reel.preset = def.map(|d| d.scene.to_string()).unwrap_or_else(|| style.clone());
+        reel.fields = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+        eprintln!("   using hand-written fields from {}", path.display());
+    } else if style == "captions" {
         reel.script = phantom_engine::write_script(&s, &idea).await?;
         for l in &reel.script {
             eprintln!("   {}", l.text);
