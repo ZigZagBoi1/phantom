@@ -140,7 +140,10 @@ pub async fn write_fields(s: &Settings, idea: &str, style_id: &str) -> Result<(S
     let preset = phantom_render::presets::by_id(style.scene).with_context(|| format!("style {style_id} uses unknown scene {}", style.scene))?;
     let defs = preset.fields();
     // Only content goes to the model; looks, sound and branding stay at the style's settings.
-    const SETTINGS: &[&str] = &["logo", "voice", "disclaimer", "cta", "cta_sub", "card_by", "banner", "music", "font"];
+    const SETTINGS: &[&str] = &[
+        "logo", "voice", "disclaimer", "cta", "cta_sub", "card_by", "banner", "music", "font", "video", "vo_cache", "voice_standin",
+        "voice_free", "screen", "image", "images", "audio", "char_color", "logo_text",
+    ];
     let is_fixed = |k: &str| style.defaults.iter().any(|(dk, _)| *dk == k);
     let content: Vec<&phantom_render::FieldDef> = defs
         .iter()
@@ -209,6 +212,10 @@ pub async fn write_fields(s: &Settings, idea: &str, style_id: &str) -> Result<(S
     let mut fields: std::collections::BTreeMap<String, serde_json::Value> =
         style.defaults.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
     fields.extend(got);
+    // Old demo disclaimers ("not financial advice") only belong where the style sets one.
+    if !is_fixed("disclaimer") && defs.iter().any(|f| f.key == "disclaimer") {
+        fields.insert("disclaimer".into(), serde_json::Value::String(String::new()));
+    }
     // Turn the scene's voice-over on when a voice service is configured.
     if !s.voice.url.is_empty() && defs.iter().any(|f| f.key == "voiceover") {
         fields.insert("voiceover".into(), serde_json::Value::Bool(true));
