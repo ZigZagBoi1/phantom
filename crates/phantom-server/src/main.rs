@@ -110,11 +110,11 @@ async fn make(mut store: Store, idea: String, style: String, model: Option<Strin
     let path = phantom_engine::produce(&s, &mut reel, &out, progress).await?;
     reel.output = Some(path.clone());
     reel.status = phantom_core::ReelStatus::Ready;
-    store.db.reels.insert(0, reel);
-    store.save()?;
     if let Some(a) = &reel.audit {
         eprintln!("   audit: {}", a);
     }
+    store.db.reels.insert(0, reel);
+    store.save()?;
     println!("{}", path.display());
     Ok(())
 }
