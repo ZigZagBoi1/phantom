@@ -1,0 +1,18 @@
+[package]
+name = "phantom-core"
+description = "Phantom data model, persistent store and settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+directories.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

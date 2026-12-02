@@ -1,0 +1,14 @@
+[package]
+name = "phantom-render"
+description = "Phantom reel renderer: native frame drawing piped into ffmpeg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phantom-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tiny-skia = "0.11"
+ab_glyph = "0.2"
+fontdb = "0.22"

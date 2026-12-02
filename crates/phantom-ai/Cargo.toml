@@ -1,0 +1,18 @@
+[package]
+name = "phantom-ai"
+description = "Phantom AI providers: Anthropic and any OpenAI-compatible server (Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phantom-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
