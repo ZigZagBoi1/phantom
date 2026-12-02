@@ -5,6 +5,7 @@
 //! frames to ffmpeg as raw RGBA, where they are composited over an optional
 //! background clip, mixed with the voice and music, and encoded.
 
+pub mod audio;
 pub mod canvas;
 pub mod encode;
 pub mod gfx3d;
@@ -160,6 +161,8 @@ pub trait Preset: Send + Sync {
     fn narration(&self, ctx: &FrameCtx) -> Vec<Narration> {
         ctx.reel.script.iter().map(|l| Narration { at: l.seconds, text: l.say.clone().unwrap_or_else(|| l.text.replace('*', "")) }).collect()
     }
+    /// Sound effects, music bed and ambience for this reel (voice is separate).
+    fn audio(&self, _ctx: &FrameCtx) -> audio::AudioPlan { audio::AudioPlan::default() }
     /// Draw the frame at `ctx.t`.
     fn draw(&self, ctx: &FrameCtx, c: &mut Canvas);
 }
