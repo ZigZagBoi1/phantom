@@ -34,6 +34,9 @@ enum Cmd {
     /// Write, voice and render one reel.
     Make {
         idea: String,
+        /// Style id (see the gallery); default "captions".
+        #[arg(short, long, default_value = "captions")]
+        style: String,
         /// Output file (default: the media folder).
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -63,19 +66,29 @@ async fn main() -> Result<()> {
     let store = open_store(cli.db)?;
     match cli.cmd {
         Cmd::Serve { addr } => api::serve(store, &addr).await,
-        Cmd::Make { idea, out } => make(store, idea, out).await,
+        Cmd::Make { idea, style, out } => make(store, idea, style, out).await,
         Cmd::Doctor => doctor(store).await,
     }
 }
 
-async fn make(mut store: Store, idea: String, out: Option<PathBuf>) -> Result<()> {
+async fn make(mut store: Store, idea: String, style: String, out: Option<PathBuf>) -> Result<()> {
     let s = store.db.settings.clone();
     eprintln!("✍  writing script with {} …", s.ai.model);
     let mut reel = Reel::new(idea.chars().take(60).collect::<String>(), "captions");
     reel.idea = idea.clone();
-    reel.script = phantom_engine::write_script(&s, &idea).await?;
-    for l in &reel.script {
-        eprintln!("   {}", l.text);
+    if style == "captions" {
+        reel.script = phantom_engine::write_script(&s, &idea).await?;
+        for l in &reel.script {
+            eprintln!("   {}", l.text);
+        }
+    } else {
+        let (scene, fields) = phantom_engine::write_fields(&s, &idea, &style).await?;
+        reel.style = style.clone();
+        reel.preset = scene;
+        for (k, v) in &fields {
+            eprintln!("   {k}: {}", v.to_string().chars().take(140).collect::<String>());
+        }
+        reel.fields = fields;
     }
     let dir = output_dir(&store);
     std::fs::create_dir_all(&dir)?;

@@ -45,14 +45,14 @@ pub type Accent = [&'static str; 3];
 
 /// `q2`: accent palettes by name.
 pub const ACCENTS: [(&str, Accent); 5] = [
-    ("krypt", ["#6366F1", "#A855F7", "#EC4899"]),
+    ("brand", ["#6366F1", "#A855F7", "#EC4899"]),
     ("green", ["#10B981", "#22C55E", "#A3E635"]),
     ("gold", ["#F59E0B", "#FBBF24", "#FDE68A"]),
     ("cyan", ["#06B6D4", "#38BDF8", "#818CF8"]),
     ("red", ["#EF4444", "#F43F5E", "#FB7185"]),
 ];
 
-/// `q2[name] ?? q2.krypt`.
+/// `q2[name] ?? q2.brand`.
 pub fn accent(name: &str) -> Accent {
     ACCENTS.iter().find(|(n, _)| *n == name).map_or(ACCENTS[0].1, |(_, a)| *a)
 }
@@ -265,8 +265,7 @@ pub fn load_image(path: &str) -> Option<Arc<Pixmap>> {
     cache.entry(path.to_string()).or_insert_with(|| Pixmap::load_png(path).ok().map(Arc::new)).clone()
 }
 
-/// `Vm(fields.logo)`: `"none"` → no logo; empty → the bundled Krypt logo
-/// (`assets/krypt.png`, if present); else the file.
+/// `Vm(fields.logo)`: empty or `"none"` → no logo; else the image file.
 pub fn load_logo(fields: &BTreeMap<String, Value>) -> Option<Arc<Pixmap>> {
     let v = field_str(fields, "logo");
     let v = v.trim();
@@ -274,9 +273,9 @@ pub fn load_logo(fields: &BTreeMap<String, Value>) -> Option<Arc<Pixmap>> {
         return None;
     }
     if v.is_empty() {
-        return load_image(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/krypt.png"));
+        return None;
     }
-    load_image(v).or_else(|| load_image(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/krypt.png")))
+    load_image(v)
 }
 
 // ───────────────────────────── backgrounds ─────────────────────────────
@@ -406,8 +405,12 @@ pub fn banner(c: &mut Canvas, img: &Pixmap) {
 }
 
 /// `Gte(e, t, local)`: the end card: dark veil, pulsing logo at y 700, the `cta`
-/// title (default "krypt.cc") in the accent gradient at y 900, `cta_sub` under it.
+/// title in the accent gradient at y 900, `cta_sub` under it. Draws nothing
+/// when there is no title, subtitle or logo.
 pub fn end_card(c: &mut Canvas, f: &Frame, local: f32) {
+    if f.text("cta").trim().is_empty() && f.text("cta_sub").trim().is_empty() && f.logo.is_none() {
+        return;
+    }
     let i = ease_out(progress(local, 0.0, 0.35));
     with_alpha(c, i, |c| {
         c.set_fill_style("rgba(4,4,8,0.82)");
@@ -415,10 +418,7 @@ pub fn end_card(c: &mut Canvas, f: &Frame, local: f32) {
         scaled(c, lerp(0.92, 1.0, i), W / 2.0, 900.0, |c| {
             let pulse = 1.0 + (local * 4.0).sin() * 0.03;
             scaled(c, pulse, W / 2.0, 700.0, |c| logo(c, f, W / 2.0, 700.0, 260.0));
-            let title = {
-                let s = f.text("cta");
-                if s.is_empty() { "krypt.cc".to_string() } else { s }
-            };
+            let title = f.text("cta");
             let o = fit_text(c, &title, &Fit::new(900.0, 160.0, 130.0).max_lines(1));
             draw_lines(c, &o.lines, W / 2.0, 900.0, o.lh, &Lines::fill(gradient(160.0, 0.0, 920.0, 0.0, &f.accent)).with_glow(rgba(f.accent[1], 0.5)));
             let sub = f.text("cta_sub");

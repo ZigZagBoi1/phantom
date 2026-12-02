@@ -102,7 +102,7 @@ pub fn with_default(mut defs: Vec<FieldDef>, key: &str, default: Value) -> Vec<F
 }
 
 /// Accent palette names, in field order (`Object.keys(q2)`).
-pub const ACCENT_NAMES: [&str; 5] = ["krypt", "green", "gold", "cyan", "red"];
+pub const ACCENT_NAMES: [&str; 5] = ["brand", "green", "gold", "cyan", "red"];
 
 /// Built-in voices (`zN`).
 pub const VOICES: [&str; 28] = [
@@ -117,12 +117,12 @@ pub const BEDS: [&str; 7] = ["none", "lofi", "ambient", "pulse", "phonk", "goofy
 /// `di`: brand / end-card / footer / music fields most scenes end with.
 pub fn brand_fields() -> Vec<FieldDef> {
     vec![
-        FieldDef::select("accent", "Accent", "krypt", &ACCENT_NAMES)
-            .with_help("Highlight colour. krypt = the brand gradient; green reads as \"trading\"."),
+        FieldDef::select("accent", "Accent", "brand", &ACCENT_NAMES)
+            .with_help("Highlight colour. brand = the purple-pink gradient; green reads as \"trading\"."),
         FieldDef::text("logo", "Logo", "").with_help(
-            "Square logo image for the end card and product cards. Empty = the Krypt logo (for reels about Krypt tools). none = no logo.",
+            "Square logo image for the end card and product cards. Empty or none = no logo.",
         ),
-        FieldDef::text("cta", "End card title", "krypt.cc"),
+        FieldDef::text("cta", "End card title", ""),
         FieldDef::text("cta_sub", "End card line", "link in bio"),
         FieldDef::number("cta_seconds", "End card seconds", 2.4, 0.0, 6.0, 0.1).with_help("0 = no end card"),
         FieldDef::text("disclaimer", "Footer disclaimer", "").with_help("Small print on every frame, e.g. \"Not financial advice.\""),
