@@ -38,9 +38,9 @@ pub struct RenderInput {
 
 fn encoder_args(e: Encoder) -> &'static [&'static str] {
     match e {
-        Encoder::X264 => &["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p"],
+        Encoder::X264 => &["-c:v", "libx264", "-preset", "slow", "-crf", "19", "-profile:v", "high", "-pix_fmt", "yuv420p"],
         Encoder::Nvenc => &[
-            "-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "18", "-b:v", "0",
+            "-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "20", "-b:v", "0",
             "-maxrate", "30M", "-bufsize", "60M", "-spatial-aq", "1", "-temporal-aq", "1", "-profile:v", "high", "-pix_fmt", "yuv420p",
         ],
     }
