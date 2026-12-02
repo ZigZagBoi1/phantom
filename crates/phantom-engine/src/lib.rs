@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 use phantom_ai::voice::{unload_ollama, VoiceClient};
 use phantom_ai::Message;
 use phantom_core::{parse_script, ProviderKind, Reel, ScriptLine, Settings, Word};
-use phantom_render::{tokens, RenderInput, RenderOptions};
+use phantom_render::{tokens, FieldKind, RenderInput, RenderOptions};
 
 pub const SCRIPT_PROMPT: &str = "You write voiceover scripts for short vertical videos (YouTube Shorts, Reels, TikTok).\n\
 Rules:\n\
@@ -139,47 +139,79 @@ pub async fn write_fields(s: &Settings, idea: &str, style_id: &str) -> Result<(S
     let style = styles::by_id(style_id).with_context(|| format!("unknown style '{style_id}'"))?;
     let preset = phantom_render::presets::by_id(style.scene).with_context(|| format!("style {style_id} uses unknown scene {}", style.scene))?;
     let defs = preset.fields();
+    // Only content goes to the model; looks, sound and branding stay at the style's settings.
+    const SETTINGS: &[&str] = &["logo", "voice", "disclaimer", "cta", "cta_sub", "card_by", "banner", "music", "font"];
+    let is_fixed = |k: &str| style.defaults.iter().any(|(dk, _)| *dk == k);
+    let content: Vec<&phantom_render::FieldDef> = defs
+        .iter()
+        .filter(|f| !is_fixed(f.key))
+        .filter(|f| match f.kind {
+            FieldKind::Lines | FieldKind::LongText => true,
+            FieldKind::Text => !SETTINGS.contains(&f.key),
+            _ => false,
+        })
+        .collect();
+    let required: Vec<&str> = content.iter().filter(|f| f.kind == FieldKind::Lines).map(|f| f.key).take(1).collect();
     let mut field_doc = String::new();
-    for f in &defs {
-        field_doc += &format!("- \"{}\" ({}): {}{}
-", f.key, serde_json::to_value(&f.kind).ok().and_then(|v| v["type"].as_str().map(String::from)).unwrap_or_default(), f.label,
-            if f.help.is_empty() { String::new() } else { format!(" — {}", f.help) });
+    for f in &content {
+        let example = match &f.default {
+            serde_json::Value::String(d) if !d.is_empty() => d.chars().take(700).collect::<String>(),
+            _ => String::new(),
+        };
+        field_doc += &format!(
+            "### \"{key}\" — {label}{req}\n{help}{ex}\n",
+            key = f.key,
+            label = f.label,
+            req = if required.contains(&f.key) { " (REQUIRED)" } else { "" },
+            help = if f.help.is_empty() { String::new() } else { format!("{}\n", f.help) },
+            ex = if example.is_empty() { String::new() } else { format!("Example of the exact format (about a different topic; do NOT reuse its content):\n{example}\n") },
+        );
     }
-    let fixed: Vec<String> = style.defaults.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+    let keys: Vec<&str> = content.iter().map(|f| f.key).collect();
     let system = format!(
-        "{playbook}
-
-## Style: {name}
-{rules}
-
-## Scene \"{scene}\"
-{help}
-
-## Fields
-{field_doc}
-Already set by the style (do not change): {fixed}
-
-         Reply with ONLY one JSON object mapping field keys to values (strings, numbers or booleans).          Multi-line fields are one string with \n between rows. Leave out fields you would keep at their default.",
+        "{playbook}\n\n## Style: {name}\n{rules}\n\n## Scene \"{scene}\"\n{help}\n\n## Fields to write\n{field_doc}\n\
+         Reply with ONLY one JSON object. Allowed keys: {keys}. Values are strings; a multi-row field is ONE string with \n between rows, \
+         keeping the exact `|` column format shown in its example. Every word must be about the user's topic — write all-new content, never \
+         the example's. Fill every REQUIRED field.",
         playbook = styles::WRITING_PLAYBOOK, name = style.name, rules = style.rules, scene = style.scene,
-        help = styles::scene_ai_help(style.scene), fixed = if fixed.is_empty() { "nothing".into() } else { fixed.join(", ") },
+        help = styles::scene_ai_help(style.scene), keys = keys.join(", "),
     );
     let provider = phantom_ai::from_settings(&s.ai);
-    let reply = provider.chat(&[Message::system(system), Message::user(format!("Make one video about: {idea}"))]).await;
+    let mut msgs = vec![Message::system(system), Message::user(format!("Make one video about: {idea}"))];
+    let mut got = serde_json::Map::new();
+    for attempt in 0..2 {
+        let reply = provider.chat(&msgs).await?;
+        tracing::debug!(target: "phantom_engine::fields", "model reply for style {style_id} (attempt {attempt}):\n{reply}");
+        if let Some(serde_json::Value::Object(m)) = extract_json(&reply) {
+            for (k, v) in m {
+                if keys.contains(&k.as_str()) {
+                    let v = match v {
+                        serde_json::Value::Array(a) => serde_json::Value::String(a.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect::<Vec<_>>().join("\n")),
+                        v => v,
+                    };
+                    got.insert(k, v);
+                }
+            }
+        }
+        let missing: Vec<&str> = required.iter().copied().filter(|k| got.get(*k).and_then(|v| v.as_str()).is_none_or(|v| v.trim().is_empty())).collect();
+        if missing.is_empty() {
+            break;
+        }
+        msgs.push(Message::assistant(reply));
+        msgs.push(Message::user(format!("You did not fill {}. Reply again with the full JSON object, including {} in the exact row format.", missing.join(", "), missing.join(", "))));
+    }
     if s.ai.provider == ProviderKind::Local {
         unload_ollama(&s.ai.base_url, &s.ai.model).await;
     }
-    let reply = reply?;
-    tracing::debug!(target: "phantom_engine::fields", "model reply for style {style_id}:
-{reply}");
-    let json = extract_json(&reply).context("the model did not reply with a JSON object; try again or use a bigger model")?;
-    let mut fields: std::collections::BTreeMap<String, serde_json::Value> = style.defaults.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
-    let known: std::collections::HashSet<&str> = defs.iter().map(|f| f.key).collect();
-    if let serde_json::Value::Object(m) = json {
-        for (k, v) in m {
-            if known.contains(k.as_str()) && !style.defaults.iter().any(|(dk, _)| *dk == k) {
-                fields.insert(k, v);
-            }
-        }
+    if let Some(k) = required.iter().find(|k| !got.contains_key(**k)) {
+        bail!("the model never wrote the \"{k}\" field; try again or use a bigger model");
+    }
+    let mut fields: std::collections::BTreeMap<String, serde_json::Value> =
+        style.defaults.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
+    fields.extend(got);
+    // Turn the scene's voice-over on when a voice service is configured.
+    if !s.voice.url.is_empty() && defs.iter().any(|f| f.key == "voiceover") {
+        fields.insert("voiceover".into(), serde_json::Value::Bool(true));
     }
     Ok((style.scene.to_string(), fields))
 }
