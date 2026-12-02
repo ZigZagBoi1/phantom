@@ -5,177 +5,330 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phantom</title>
 <style>
-  :root { --bg:#0b0a12; --panel:#15131f; --line:#2a2638; --text:#ecebf3; --muted:#9a96ad; --accent:#8b5cf6; --ok:#4ade80; --bad:#f87171; }
+  :root {
+    --bg:#08070d; --side:#0d0b14; --panel:#13111c; --panel2:#1a1726; --line:#272236; --line2:#352e4a;
+    --text:#efedf6; --muted:#9892ad; --dim:#6c6783; --accent:#8b5cf6; --accent2:#c084fc; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:18px; margin:0; }
-  nav button { background:none; border:0; color:var(--muted); font:inherit; padding:6px 10px; border-radius:8px; cursor:pointer; }
-  nav button.on { color:var(--text); background:var(--panel); }
-  main { max-width:1100px; margin:0 auto; padding:24px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
-  textarea,input,select { width:100%; background:#0f0e17; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; }
-  textarea { min-height:90px; resize:vertical; }
-  button.primary { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 18px; font-weight:600; cursor:pointer; }
-  button.ghost { background:none; border:1px solid var(--line); color:var(--text); border-radius:10px; padding:7px 12px; cursor:pointer; }
-  button:disabled { opacity:.5; cursor:default; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
-  .reel video { width:100%; aspect-ratio:9/16; border-radius:10px; background:#000; display:block; }
-  .reel .ph { aspect-ratio:9/16; border-radius:10px; background:#0f0e17; display:flex; align-items:center; justify-content:center; color:var(--muted); text-align:center; padding:16px; }
-  .reel h3 { font-size:14px; margin:10px 0 4px; }
-  .muted { color:var(--muted); font-size:12px; }
-  .bar { height:6px; background:#0f0e17; border-radius:4px; overflow:hidden; margin-top:8px; width:80%; }
-  .bar i { display:block; height:100%; background:var(--accent); }
+  html,body { height:100%; }
+  body { margin:0; font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); display:flex; }
+  a { color:inherit; }
+  /* sidebar */
+  aside { width:232px; flex:none; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; padding:22px 14px; gap:4px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:19px; letter-spacing:.2px; padding:0 10px 22px; }
+  .brand .logo { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:linear-gradient(135deg,var(--accent),#ec4899); font-size:18px; box-shadow:0 6px 24px rgba(139,92,246,.35); }
+  aside button.nav { all:unset; cursor:pointer; display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; color:var(--muted); font-weight:600; }
+  aside button.nav:hover { background:var(--panel); color:var(--text); }
+  aside button.nav.on { background:var(--panel2); color:var(--text); box-shadow:inset 3px 0 0 var(--accent); }
+  aside .count { margin-left:auto; font-size:11px; background:var(--panel2); color:var(--muted); padding:1px 8px; border-radius:99px; }
+  aside .foot { margin-top:auto; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); font-size:12px; color:var(--muted); }
+  aside .foot b { color:var(--text); font-weight:600; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--ok); margin-right:6px; box-shadow:0 0 8px var(--ok); }
+  /* main */
+  main { flex:1; overflow:auto; }
+  .page { max-width:1320px; margin:0 auto; padding:34px 40px 80px; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:-.3px; }
+  .sub { color:var(--muted); margin:0 0 26px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; }
+  textarea,input,select { width:100%; background:#0c0b13; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; outline:none; }
+  textarea:focus,input:focus,select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(139,92,246,.18); }
+  textarea { resize:vertical; }
+  .btn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; font-weight:600; border:1px solid var(--line2); background:var(--panel2); }
+  .btn:hover { border-color:var(--accent); }
+  .btn.primary { background:linear-gradient(135deg,var(--accent),#a855f7); border:0; color:#fff; padding:12px 22px; box-shadow:0 8px 26px rgba(139,92,246,.35); }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.small { padding:6px 11px; font-size:12px; }
+  .btn.danger:hover { border-color:var(--bad); color:var(--bad); }
+  .btn[disabled] { opacity:.45; pointer-events:none; }
+  label.l { display:block; font-size:12px; color:var(--muted); margin:14px 0 6px; font-weight:600; }
+  .muted { color:var(--muted); } .dim { color:var(--dim); font-size:12px; }
+  /* create */
+  .composer { display:grid; grid-template-columns:1fr auto; gap:16px; padding:20px; align-items:end; margin-bottom:28px; }
+  .composer textarea { min-height:78px; font-size:16px; }
+  .chosen { display:flex; align-items:center; gap:10px; margin-top:10px; font-size:13px; color:var(--muted); }
+  .chosen b { color:var(--text); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 18px; }
+  .chip { all:unset; cursor:pointer; padding:6px 13px; border-radius:99px; border:1px solid var(--line); color:var(--muted); font-size:13px; font-weight:600; }
+  .chip.on { background:var(--panel2); color:var(--text); border-color:var(--line2); }
+  .gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:18px; }
+  .style { cursor:pointer; border-radius:14px; overflow:hidden; background:var(--panel); border:1px solid var(--line); transition:transform .12s, border-color .12s; position:relative; }
+  .style:hover { transform:translateY(-2px); border-color:var(--line2); }
+  .style.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent), 0 12px 30px rgba(139,92,246,.25); }
+  .style .thumb { aspect-ratio:9/16; background:#0c0b13 center/cover no-repeat; position:relative; }
+  .style .thumb::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 55%, rgba(8,7,13,.92)); }
+  .style .meta { position:absolute; left:0; right:0; bottom:0; padding:12px; z-index:1; }
+  .style .name { font-weight:700; font-size:14px; }
+  .style .best { font-size:11px; color:var(--muted); }
+  .style .check { position:absolute; top:10px; right:10px; z-index:1; width:24px; height:24px; border-radius:50%; background:var(--accent); display:none; place-items:center; font-size:13px; }
+  .style.on .check { display:grid; }
+  .about { font-size:13px; color:var(--muted); margin-top:4px; max-width:720px; }
+  /* library */
+  .lib { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:20px; }
+  .reel { overflow:hidden; }
+  .reel .media { aspect-ratio:9/16; background:#0c0b13; position:relative; }
+  .reel video { width:100%; height:100%; object-fit:cover; display:block; background:#000; }
+  .reel .state { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:18px; text-align:center; color:var(--muted); }
+  .bar { height:6px; background:#0c0b13; border-radius:4px; overflow:hidden; width:70%; border:1px solid var(--line); }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .4s; }
+  .spinner { width:28px; height:28px; border-radius:50%; border:3px solid var(--line2); border-top-color:var(--accent); animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .reel .info { padding:12px 14px 14px; }
+  .reel h3 { font-size:14px; margin:0 0 2px; line-height:1.35; }
+  .tag { display:inline-block; font-size:11px; padding:1px 8px; border-radius:99px; background:var(--panel2); color:var(--muted); border:1px solid var(--line); }
+  .actions { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
   .err { color:var(--bad); font-size:12px; word-break:break-word; }
-  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  details summary { cursor:pointer; color:var(--muted); font-size:12px; margin-top:8px; }
-  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:10px; display:none; }
+  .empty { padding:60px; text-align:center; color:var(--muted); }
+  /* settings */
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:4px 18px; }
+  .section { padding:22px; margin-bottom:18px; }
+  .section h2 { font-size:16px; margin:0 0 4px; }
+  /* modal */
+  .modal { position:fixed; inset:0; background:rgba(4,3,8,.72); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
+  .modal.on { display:flex; }
+  .modal .box { width:min(1040px,94vw); max-height:90vh; overflow:auto; display:grid; grid-template-columns:300px 1fr; gap:24px; padding:24px; }
+  .modal video { width:100%; border-radius:12px; background:#000; aspect-ratio:9/16; object-fit:cover; }
+  #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--panel2); border:1px solid var(--line2); padding:11px 18px; border-radius:12px; display:none; z-index:20; box-shadow:0 10px 30px rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
-<header>
-  <h1>👻 Phantom</h1>
-  <nav><button data-p="reels" class="on">Reels</button><button data-p="settings">Settings</button></nav>
-</header>
+<aside>
+  <div class="brand"><div class="logo">👻</div>Phantom</div>
+  <button class="nav on" data-p="create">✦ &nbsp;Create</button>
+  <button class="nav" data-p="library">▤ &nbsp;Library <span class="count" id="libCount">0</span></button>
+  <button class="nav" data-p="settings">⚙ &nbsp;Settings</button>
+  <div class="foot" id="foot">…</div>
+</aside>
 <main>
-  <section id="reels">
-    <div class="card">
-      <label style="margin-top:0">What's the video about?</label>
-      <textarea id="idea" placeholder="e.g. Why your phone is quietly wrecking your sleep"></textarea>
-      <details><summary>Use my own script instead (one line per row, *word* to highlight)</summary>
-        <textarea id="ownScript" placeholder="Your phone is *stealing* your sleep."></textarea></details>
-      <div class="row" style="margin-top:12px"><button class="primary" id="make">Make video</button><span class="muted" id="who"></span></div>
+  <!-- CREATE -->
+  <section class="page" id="create">
+    <h1>Create a video</h1>
+    <p class="sub">Pick a style, describe the video, and your server writes, voices and renders it.</p>
+    <div class="card composer">
+      <div>
+        <textarea id="idea" placeholder="What's it about? e.g. The 3 biggest crypto scams of 2024 and the red flags everyone missed"></textarea>
+        <div class="chosen">Style: <b id="chosenName">Captions</b> <span id="chosenAbout"></span></div>
+      </div>
+      <button class="btn primary" id="make">Make video →</button>
     </div>
-    <div class="grid" id="list"></div>
+    <div class="filters" id="filters"></div>
+    <div class="gallery" id="gallery"></div>
   </section>
 
-  <section id="settings" hidden>
-    <div class="card">
-      <h3 style="margin-top:0">AI</h3>
-      <div class="two">
-        <div><label>Server URL</label><input id="ai_base_url"></div>
-        <div><label>Model</label><div class="row" style="flex-wrap:nowrap"><input id="ai_model"><button class="ghost" id="loadModels">List</button></div>
-          <select id="modelList" hidden></select></div>
-        <div><label>Temperature</label><input id="ai_temperature" type="number" step="0.05" min="0" max="1.5"></div>
-        <div><label>Max tokens</label><input id="ai_max_tokens" type="number"></div>
+  <!-- LIBRARY -->
+  <section class="page" id="library" hidden>
+    <h1>Library</h1>
+    <p class="sub">Every video you've made. Click one to edit its text and render it again.</p>
+    <div class="lib" id="list"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="page" id="settings" hidden>
+    <h1>Settings</h1>
+    <p class="sub">Everything runs on this server. Nothing is sent to the cloud unless you choose a cloud AI.</p>
+    <div class="card section">
+      <h2>AI model</h2><div class="dim">Writes the scripts. Local models through Ollama, LM Studio or llama.cpp.</div>
+      <div class="grid2">
+        <div><label class="l">Server URL</label><input id="ai_base_url"></div>
+        <div><label class="l">Model</label><select id="ai_model_sel"></select><input id="ai_model" hidden></div>
+        <div><label class="l">Creativity (temperature)</label><input id="ai_temperature" type="number" step="0.05" min="0" max="1.5"></div>
+        <div><label class="l">Max tokens</label><input id="ai_max_tokens" type="number"></div>
       </div>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Voice</h3>
-      <div class="two">
-        <div><label>Voice service URL (empty = no voice)</label><input id="voice_url"></div>
-        <div><label>Voice</label><select id="voice_voice"></select></div>
-        <div><label>Speed</label><input id="voice_speed" type="number" step="0.05" min="0.7" max="1.4"></div>
-        <div><label>Pause between lines (s)</label><input id="voice_gap" type="number" step="0.02"></div>
+    <div class="card section">
+      <h2>Voice</h2><div class="dim">Kokoro reads the script; Whisper times every word.</div>
+      <div class="grid2">
+        <div><label class="l">Voice</label><select id="voice_voice"></select></div>
+        <div><label class="l">Speed</label><input id="voice_speed" type="number" step="0.05" min="0.7" max="1.4"></div>
+        <div><label class="l">Pause between lines (s)</label><input id="voice_gap" type="number" step="0.02"></div>
+        <div><label class="l">Voice service URL (empty = silent videos)</label><input id="voice_url"></div>
       </div>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Video</h3>
-      <div class="two">
-        <div><label>Encoder</label><select id="encoder"><option value="x264">x264 (best quality)</option><option value="nvenc">NVENC (fast, GPU)</option></select></div>
-        <div><label>FPS</label><select id="fps"><option>30</option><option>60</option></select></div>
-        <div><label>Background clips folder (empty = gradient)</label><input id="backgrounds_dir"></div>
-        <div><label>Music folder (empty = none)</label><input id="music_dir"></div>
-        <div><label>Output folder (empty = default)</label><input id="output_dir"></div>
-        <div><label>ffmpeg</label><input id="ffmpeg_path"></div>
+    <div class="card section">
+      <h2>Video</h2>
+      <div class="grid2">
+        <div><label class="l">Encoder</label><select id="encoder"><option value="x264">x264 — best quality</option><option value="nvenc">NVENC — fastest (GPU)</option></select></div>
+        <div><label class="l">Frame rate</label><select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></div>
+        <div><label class="l">Background clips folder</label><input id="backgrounds_dir"></div>
+        <div><label class="l">Music folder</label><input id="music_dir"></div>
+        <div><label class="l">Output folder (empty = default)</label><input id="output_dir"></div>
+        <div><label class="l">ffmpeg</label><input id="ffmpeg_path"></div>
       </div>
-      <div class="row" style="margin-top:16px"><button class="primary" id="save">Save settings</button></div>
+      <div style="margin-top:20px"><button class="btn primary" id="save">Save settings</button></div>
     </div>
   </section>
 </main>
+
+<div class="modal" id="modal"><div class="card box" id="modalBox"></div></div>
 <div id="toast"></div>
+
 <script>
 const $ = s => document.querySelector(s);
-let S = null, editing = false;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+let S = null, CAT = null, chosen = 'captions', filter = 'All', modalId = null;
 const api = async (path, opts = {}) => {
   const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 };
-const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4200); };
 
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
-  ['reels','settings'].forEach(p => $('#' + p).hidden = p !== b.dataset.p);
-  if (b.dataset.p === 'settings') fillSettings();
-});
+// ── navigation
+function go(p) {
+  document.querySelectorAll('aside .nav').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  ['create','library','settings'].forEach(x => $('#' + x).hidden = x !== p);
+  if (p === 'settings') fillSettings();
+  if (p === 'library') renderLibrary(true);
+}
+document.querySelectorAll('aside .nav').forEach(b => b.onclick = () => go(b.dataset.p));
 
-const fields = { ai_base_url:['ai','base_url'], ai_model:['ai','model'], ai_temperature:['ai','temperature',Number], ai_max_tokens:['ai','max_tokens',Number],
+// ── gallery
+const CATEGORY = { captions:'Narrated', main:'Story', vote:'Story', tips:'Explainer', retro:'3D & retro', toy:'3D & retro', wyr:'Games', case:'Story', quiz:'Games', tier:'Games',
+  chat:'Story', reddit:'Story', greentext:'Story', ink:'Cartoon', pixel:'Cartoon', hose:'Cartoon', tv:'Cartoon', stickman:'Cartoon', survival:'Cartoon', whatif:'3D & retro',
+  diorama:'3D & retro', cutaway:'3D & retro', ps2:'3D & retro', blox:'3D & retro', meme:'Memes', dumb:'Memes', pov:'Memes', slides:'Explainer', lecture:'Explainer',
+  ask:'Explainer', uimotion:'Explainer', myth:'Story', proof:'Story', versus:'Games', top:'Games', series:'Story', speed:'Narrated', screen:'Explainer', clipping:'Narrated' };
+const cat = s => CATEGORY[s.id] || ({ story:'Story', stickman:'Cartoon', diorama:'3D & retro', ps2:'3D & retro', blox:'3D & retro', cutaway:'3D & retro', space:'3D & retro', meme:'Memes' }[s.scene]) || 'More';
+function renderGallery() {
+  const cats = ['All', ...new Set(CAT.styles.map(cat))];
+  $('#filters').innerHTML = cats.map(c => `<button class="chip ${c === filter ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  $('#filters').onclick = e => { const b = e.target.closest('.chip'); if (b) { filter = b.dataset.c; renderGallery(); } };
+  const list = CAT.styles.filter(s => filter === 'All' || cat(s) === filter);
+  $('#gallery').innerHTML = list.map(s => `<div class="style ${s.id === chosen ? 'on' : ''}" data-id="${esc(s.id)}" title="${esc(s.about)}">
+      <div class="thumb" style="background-image:url('/api/preview/${encodeURIComponent(s.id)}.png')"></div>
+      <div class="check">✓</div>
+      <div class="meta"><div class="name">${esc(s.name)}</div><div class="best">${esc(s.best_on || '')}</div></div></div>`).join('');
+  $('#gallery').onclick = e => { const c = e.target.closest('.style'); if (c) { chosen = c.dataset.id; renderGallery(); } };
+  const s = CAT.styles.find(x => x.id === chosen);
+  $('#chosenName').textContent = s?.name || chosen;
+  $('#chosenAbout').textContent = s?.about ? '— ' + s.about : '';
+}
+$('#make').onclick = async () => {
+  const idea = $('#idea').value.trim();
+  if (!idea) return toast('Describe the video first');
+  $('#make').setAttribute('disabled', '');
+  try { await api('/api/reels', { method:'POST', body: JSON.stringify({ idea, style: chosen }) });
+    $('#idea').value = ''; toast('On it — follow along in the Library'); await refresh(); go('library');
+  } catch (e) { toast(e.message); }
+  $('#make').removeAttribute('disabled');
+};
+
+// ── library
+const styleName = r => CAT?.styles.find(s => s.id === (r.style || 'captions'))?.name || r.preset;
+const stageLabel = { queued:'Waiting for the GPU', script:'Writing', voice:'Recording the voice', render:'Rendering', failed:'Failed' };
+const fileOf = r => r.output ? r.output.split(/[\\/]/).pop() : null;
+function mediaHtml(r) {
+  const j = S.jobs[r.id], f = fileOf(r);
+  if (r.status === 'ready' && f) return `<video src="/media/${encodeURIComponent(f)}#t=1.2" preload="metadata" muted playsinline onmouseenter="this.play()" onmouseleave="this.pause()"></video>`;
+  if (j && j.stage !== 'failed') return `<div class="state"><div class="spinner"></div><b>${stageLabel[j.stage] || esc(j.stage)}</b>
+      ${j.stage === 'render' ? `<div class="bar"><i style="width:${Math.round(j.progress * 100)}%"></i></div><span class="dim">${Math.round(j.progress * 100)}%</span>` : ''}</div>`;
+  const err = j?.error ? `<div class="err">${esc(j.error)}</div>` : '';
+  return `<div class="state">${r.status === 'failed' ? '<b style="color:var(--bad)">Failed</b>' + err : 'Not rendered yet'}</div>`;
+}
+let lastLib = '';
+function renderLibrary(force) {
+  $('#libCount').textContent = S.reels.length;
+  const key = JSON.stringify([S.reels.map(r => [r.id, r.status, r.title]), S.jobs]);
+  if (!force && key === lastLib) return;
+  lastLib = key;
+  $('#list').innerHTML = S.reels.map(r => `<div class="card reel">
+      <div class="media" data-open="${r.id}" style="cursor:pointer">${mediaHtml(r)}</div>
+      <div class="info"><h3>${esc(r.title)}</h3><span class="tag">${esc(styleName(r))}</span>
+      <div class="actions"><button class="btn small" data-open="${r.id}">Edit</button>
+        ${fileOf(r) && r.status === 'ready' ? `<a class="btn small" href="/media/${encodeURIComponent(fileOf(r))}" download>Download</a>` : ''}
+        <button class="btn small danger" data-del="${r.id}">Delete</button></div></div></div>`).join('')
+    || '<div class="card empty">No videos yet. Head to <b>Create</b> and make your first one.</div>';
+}
+$('#list').onclick = async e => {
+  const d = e.target.closest('[data-del]'), o = e.target.closest('[data-open]');
+  if (d) { if (!confirm('Delete this video?')) return; try { await api('/api/reels/' + d.dataset.del, { method:'DELETE' }); refresh(); } catch (er) { toast(er.message); } }
+  else if (o) openModal(o.dataset.open);
+};
+
+// ── edit modal
+function fieldInput(f, v) {
+  const id = 'f_' + f.key, val = v ?? f.default;
+  const help = f.help ? `<div class="dim">${esc(f.help)}</div>` : '';
+  let inp;
+  if (f.type === 'lines' || f.type === 'longtext') inp = `<textarea id="${id}" rows="${f.type === 'lines' ? 6 : 3}">${esc(val)}</textarea>`;
+  else if (f.type === 'number') inp = `<input id="${id}" type="number" step="${f.step}" min="${f.min}" max="${f.max}" value="${esc(val)}">`;
+  else if (f.type === 'select') inp = `<select id="${id}">${f.options.map(o => `<option ${o == val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.type === 'toggle') inp = `<select id="${id}"><option value="true" ${val ? 'selected' : ''}>On</option><option value="false" ${!val ? 'selected' : ''}>Off</option></select>`;
+  else if (f.type === 'color') inp = `<input id="${id}" type="color" value="${esc(val)}" style="height:40px;padding:4px">`;
+  else inp = `<input id="${id}" value="${esc(val)}">`;
+  return `<label class="l">${esc(f.label)}</label>${inp}${help}`;
+}
+function openModal(id) {
+  const r = S.reels.find(x => x.id === id); if (!r) return;
+  modalId = id;
+  const scene = CAT.scenes.find(s => s.id === r.preset);
+  const f = fileOf(r);
+  const fieldsHtml = r.preset === 'captions' || !scene?.fields.length
+    ? `<label class="l">Script — one line per row, *word* to highlight</label><textarea id="f__script" rows="12">${esc(r.script.map(l => l.text).join('\n'))}</textarea>`
+    : scene.fields.map(fd => fieldInput(fd, r.fields[fd.key])).join('');
+  $('#modalBox').innerHTML = `<div>${f && r.status === 'ready' ? `<video src="/media/${encodeURIComponent(f)}" controls playsinline></video>` : `<div class="card empty" style="aspect-ratio:9/16">No video yet</div>`}
+      <p class="dim" style="margin-top:10px">${esc(styleName(r))} · ${esc(r.idea || '')}</p></div>
+    <div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(r.title)}</h2><button class="btn small" id="mClose">✕</button></div>
+      ${fieldsHtml}
+      <div class="actions" style="margin-top:18px"><button class="btn primary" id="mRender" ${r.status === 'rendering' ? 'disabled' : ''}>Save & render again</button></div></div>`;
+  $('#modal').classList.add('on');
+  $('#mClose').onclick = closeModal;
+  $('#mRender').onclick = async () => {
+    try {
+      let body;
+      if ($('#f__script')) body = { script: $('#f__script').value };
+      else {
+        const fields = { ...r.fields };
+        for (const fd of scene.fields) {
+          const el = $('#f_' + fd.key); if (!el) continue;
+          fields[fd.key] = fd.type === 'number' ? Number(el.value) : fd.type === 'toggle' ? el.value === 'true' : el.value;
+        }
+        body = { fields };
+      }
+      await api('/api/reels/' + id, { method:'POST', body: JSON.stringify(body) });
+      await api(`/api/reels/${id}/render`, { method:'POST' });
+      closeModal(); refresh();
+    } catch (e) { toast(e.message); }
+  };
+}
+function closeModal() { $('#modal').classList.remove('on'); modalId = null; }
+$('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+// ── settings
+const F = { ai_base_url:['ai','base_url'], ai_model:['ai','model'], ai_temperature:['ai','temperature',Number], ai_max_tokens:['ai','max_tokens',Number],
   voice_url:['voice','url'], voice_voice:['voice','voice'], voice_speed:['voice','speed',Number], voice_gap:['voice','gap',Number],
   encoder:['encoder'], fps:['fps',Number], backgrounds_dir:['backgrounds_dir'], music_dir:['music_dir'], output_dir:['output_dir'], ffmpeg_path:['ffmpeg_path'] };
-const getp = (o, p) => p.reduce((a, k) => a?.[k], o);
+const path = p => p.filter(x => typeof x === 'string');
 async function fillSettings() {
-  const vs = $('#voice_voice');
-  try { const v = await api('/api/voices'); vs.innerHTML = v.map(x => `<option>${esc(x)}</option>`).join(''); } catch { vs.innerHTML = `<option>${esc(S.settings.voice.voice)}</option>`; }
-  for (const [id, [...p]] of Object.entries(fields)) { const path = p.filter(x => typeof x === 'string'); $('#' + id).value = getp(S.settings, path); }
+  for (const [id, p] of Object.entries(F)) $('#' + id).value = path(p).reduce((a, k) => a?.[k], S.settings);
+  const vs = $('#voice_voice'), ms = $('#ai_model_sel');
+  api('/api/voices').then(v => { vs.innerHTML = v.map(x => `<option ${x === S.settings.voice.voice ? 'selected' : ''}>${esc(x)}</option>`).join(''); })
+    .catch(() => { vs.innerHTML = `<option>${esc(S.settings.voice.voice)}</option>`; });
+  api('/api/models').then(m => { if (!m.includes(S.settings.ai.model)) m.unshift(S.settings.ai.model);
+      ms.innerHTML = m.map(x => `<option ${x === S.settings.ai.model ? 'selected' : ''}>${esc(x)}</option>`).join(''); })
+    .catch(() => { ms.innerHTML = `<option>${esc(S.settings.ai.model)}</option>`; });
+  ms.onchange = () => $('#ai_model').value = ms.value;
 }
 $('#save').onclick = async () => {
   const s = structuredClone(S.settings);
-  for (const [id, p] of Object.entries(fields)) {
-    const conv = typeof p.at(-1) === 'function' ? p.at(-1) : String; const path = p.filter(x => typeof x === 'string');
-    let o = s; path.slice(0, -1).forEach(k => o = o[k]); o[path.at(-1)] = conv($('#' + id).value);
+  for (const [id, p] of Object.entries(F)) {
+    const conv = typeof p.at(-1) === 'function' ? p.at(-1) : String, k = path(p);
+    let o = s; k.slice(0, -1).forEach(x => o = o[x]); o[k.at(-1)] = conv($('#' + id).value);
   }
   try { await api('/api/settings', { method:'POST', body: JSON.stringify(s) }); toast('Saved'); refresh(); } catch (e) { toast(e.message); }
 };
-$('#loadModels').onclick = async () => {
-  try { const m = await api('/api/models'); const sel = $('#modelList'); sel.hidden = false;
-    sel.innerHTML = '<option value="">pick a model…</option>' + m.map(x => `<option>${esc(x)}</option>`).join('');
-    sel.onchange = () => { if (sel.value) $('#ai_model').value = sel.value; };
-  } catch (e) { toast(e.message); }
-};
 
-$('#make').onclick = async () => {
-  const idea = $('#idea').value.trim(), script = $('#ownScript').value.trim();
-  if (!idea && !script) return toast('Write an idea first');
-  $('#make').disabled = true;
-  try { await api('/api/reels', { method:'POST', body: JSON.stringify({ idea: idea || script.split('\n')[0], script: script || null }) });
-    $('#idea').value = ''; $('#ownScript').value = ''; refresh(); } catch (e) { toast(e.message); }
-  $('#make').disabled = false;
-};
-
-const stageLabel = { queued:'Waiting for the GPU…', script:'Writing the script…', voice:'Recording the voice…', render:'Rendering', failed:'Failed' };
-function reelCard(r) {
-  const j = S.jobs[r.id];
-  const file = r.output ? r.output.split(/[\\/]/).pop() : null;
-  let top;
-  if (r.status === 'ready' && file) top = `<video src="/media/${encodeURIComponent(file)}?v=${Date.parse(r.created)}" controls preload="metadata" playsinline></video>`;
-  else if (j) top = `<div class="ph"><div style="width:100%">${stageLabel[j.stage] || esc(j.stage)}${j.stage === 'render' ? ' ' + Math.round(j.progress*100) + '%' : ''}
-      <div class="bar" style="margin:8px auto"><i style="width:${Math.round((j.stage==='render'?j.progress:0.05)*100)}%"></i></div>${j.error ? `<div class="err">${esc(j.error)}</div>` : ''}</div></div>`;
-  else top = `<div class="ph">${r.status === 'failed' ? 'Failed. Edit the script or settings, then render again.' : 'Not rendered yet'}</div>`;
-  const script = r.script.map(l => l.text).join('\n');
-  return `<div class="reel card" style="padding:12px">${top}<h3>${esc(r.title)}</h3>
-    <details><summary>Script (${r.script.length} lines)</summary><textarea data-id="${r.id}" class="scr" rows="8">${esc(script)}</textarea>
-    <div class="row" style="margin-top:8px"><button class="ghost" data-act="saveRender" data-id="${r.id}" ${r.status==='rendering'?'disabled':''}>Save &amp; render again</button></div></details>
-    <div class="row" style="margin-top:8px">${file ? `<a class="ghost" style="text-decoration:none;color:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:10px" href="/media/${encodeURIComponent(file)}" download>Download</a>` : ''}
-    <button class="ghost" data-act="del" data-id="${r.id}">Delete</button></div></div>`;
-}
-$('#list').onclick = async (e) => {
-  const b = e.target.closest('button[data-act]'); if (!b) return;
-  const id = b.dataset.id;
-  try {
-    if (b.dataset.act === 'del') { if (!confirm('Delete this reel and its video?')) return; await api('/api/reels/' + id, { method:'DELETE' }); }
-    if (b.dataset.act === 'saveRender') { const t = document.querySelector(`textarea.scr[data-id="${id}"]`).value;
-      await api('/api/reels/' + id, { method:'POST', body: JSON.stringify({ script: t }) }); await api(`/api/reels/${id}/render`, { method:'POST' }); }
-    refresh();
-  } catch (err) { toast(err.message); }
-};
-$('#list').addEventListener('focusin', () => editing = true);
-$('#list').addEventListener('focusout', () => editing = false);
-
+// ── polling
 async function refresh() {
   try { S = await api('/api/state'); } catch { return; }
-  $('#who').textContent = `${S.settings.ai.model} · ${S.settings.voice.url ? S.settings.voice.voice : 'no voice'} · ${S.settings.encoder}`;
-  const open = new Set([...document.querySelectorAll('#list details[open] textarea')].map(t => t.dataset.id));
-  if (!editing) {
-    $('#list').innerHTML = S.reels.map(reelCard).join('') || '<p class="muted">No videos yet. Describe one above.</p>';
-    open.forEach(id => document.querySelector(`textarea.scr[data-id="${id}"]`)?.closest('details')?.setAttribute('open', ''));
-  }
+  const busy = Object.values(S.jobs).filter(j => j.stage !== 'failed').length;
+  $('#foot').innerHTML = `<div><span class="dot"></span><b>Server online</b></div><div style="margin-top:6px">${esc(S.settings.ai.model)}<br>${S.settings.voice.url ? 'Voice ' + esc(S.settings.voice.voice) : 'No voice'} · ${esc(S.settings.encoder)}</div>${busy ? `<div style="margin-top:6px;color:var(--warn)">${busy} job${busy > 1 ? 's' : ''} running</div>` : ''}`;
+  if (!$('#library').hidden) renderLibrary(false); else $('#libCount').textContent = S.reels.length;
 }
-refresh(); setInterval(() => { if (S && (Object.keys(S.jobs).length || S.reels.some(r => r.status === 'rendering'))) refresh(); }, 1200);
+(async () => {
+  try { CAT = await api('/api/catalog'); } catch { CAT = { styles: [{ id:'captions', name:'Captions', scene:'captions' }], scenes: [] }; }
+  renderGallery(); await refresh();
+  setInterval(() => { if (S && (Object.keys(S.jobs).length || S.reels.some(r => r.status === 'rendering'))) refresh(); }, 1200);
+})();
 </script>
 </body>
 </html>

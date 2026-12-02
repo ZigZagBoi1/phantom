@@ -14,6 +14,7 @@ serde_json.workspace = true
 tiny-skia = { version = "0.11", features = ["png-format"] }
 ab_glyph = "0.2"
 fontdb = "0.22"
+rayon = "1"
 
 [dev-dependencies]
 serde_json.workspace = true

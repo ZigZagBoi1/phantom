@@ -95,6 +95,119 @@ pub async fn voice_reel(s: &Settings, reel: &mut Reel, workdir: &Path) -> Result
     Ok(Voiced { words, wav, duration })
 }
 
+/// Voice a themed scene: each narration line is spoken at its cue (or right
+/// after the previous one if they would overlap). Word timings are tagged with
+/// the narration index as their `line`.
+pub async fn voice_scene(s: &Settings, reel: &Reel, workdir: &Path) -> Result<Option<Voiced>> {
+    let info = phantom_render::scene_info(reel)?;
+    if info.narration.iter().all(|n| n.text.trim().is_empty()) {
+        return Ok(None);
+    }
+    let client = VoiceClient::new(&s.voice.url);
+    let mut rate = 24_000u32;
+    let mut all: Vec<i16> = Vec::new();
+    let mut words = Vec::new();
+    for (i, n) in info.narration.iter().enumerate() {
+        let text = n.text.replace('*', "");
+        if text.trim().is_empty() {
+            continue;
+        }
+        let sp = client.speak(&text, &s.voice.voice, s.voice.speed).await.with_context(|| format!("speaking line {}", i + 1))?;
+        let mut rd = hound::WavReader::new(std::io::Cursor::new(&sp.wav))?;
+        rate = rd.spec().sample_rate;
+        let start = ((n.at.max(0.0) * rate as f32) as usize).max(all.len() + if all.is_empty() { 0 } else { (s.voice.gap * rate as f32) as usize });
+        all.resize(start, 0);
+        let offset = start as f32 / rate as f32;
+        all.extend(rd.samples::<i16>().filter_map(Result::ok));
+        words.extend(align(&n.text, &sp.words, offset, i));
+    }
+    client.unload().await.ok();
+    let wav = workdir.join("voice.wav");
+    let mut wr = hound::WavWriter::create(&wav, hound::WavSpec { channels: 1, sample_rate: rate, bits_per_sample: 16, sample_format: hound::SampleFormat::Int })?;
+    for x in &all {
+        wr.write_sample(*x)?;
+    }
+    wr.finalize()?;
+    let duration = (all.len() as f32 / rate as f32 + 0.6).max(info.duration);
+    Ok(Some(Voiced { words, wav, duration }))
+}
+
+/// Ask the model to fill a themed scene's fields for `idea` in `style`.
+/// Returns field values to store in `reel.fields` (style defaults included).
+pub async fn write_fields(s: &Settings, idea: &str, style_id: &str) -> Result<(String, std::collections::BTreeMap<String, serde_json::Value>)> {
+    use phantom_render::styles;
+    let style = styles::by_id(style_id).with_context(|| format!("unknown style '{style_id}'"))?;
+    let preset = phantom_render::presets::by_id(style.scene).with_context(|| format!("style {style_id} uses unknown scene {}", style.scene))?;
+    let defs = preset.fields();
+    let mut field_doc = String::new();
+    for f in &defs {
+        field_doc += &format!("- \"{}\" ({}): {}{}
+", f.key, serde_json::to_value(&f.kind).ok().and_then(|v| v["type"].as_str().map(String::from)).unwrap_or_default(), f.label,
+            if f.help.is_empty() { String::new() } else { format!(" — {}", f.help) });
+    }
+    let fixed: Vec<String> = style.defaults.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+    let system = format!(
+        "{playbook}
+
+## Style: {name}
+{rules}
+
+## Scene \"{scene}\"
+{help}
+
+## Fields
+{field_doc}
+Already set by the style (do not change): {fixed}
+
+         Reply with ONLY one JSON object mapping field keys to values (strings, numbers or booleans).          Multi-line fields are one string with \n between rows. Leave out fields you would keep at their default.",
+        playbook = styles::WRITING_PLAYBOOK, name = style.name, rules = style.rules, scene = style.scene,
+        help = styles::scene_ai_help(style.scene), fixed = if fixed.is_empty() { "nothing".into() } else { fixed.join(", ") },
+    );
+    let provider = phantom_ai::from_settings(&s.ai);
+    let reply = provider.chat(&[Message::system(system), Message::user(format!("Make one video about: {idea}"))]).await;
+    if s.ai.provider == ProviderKind::Local {
+        unload_ollama(&s.ai.base_url, &s.ai.model).await;
+    }
+    let reply = reply?;
+    let json = extract_json(&reply).context("the model did not reply with a JSON object; try again or use a bigger model")?;
+    let mut fields: std::collections::BTreeMap<String, serde_json::Value> = style.defaults.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
+    let known: std::collections::HashSet<&str> = defs.iter().map(|f| f.key).collect();
+    if let serde_json::Value::Object(m) = json {
+        for (k, v) in m {
+            if known.contains(k.as_str()) && !style.defaults.iter().any(|(dk, _)| *dk == k) {
+                fields.insert(k, v);
+            }
+        }
+    }
+    Ok((style.scene.to_string(), fields))
+}
+
+/// First balanced `{...}` in a model reply (handles ```json fences and prose around it).
+fn extract_json(text: &str) -> Option<serde_json::Value> {
+    let bytes = text.as_bytes();
+    let mut start = None;
+    let (mut depth, mut in_str, mut esc) = (0i32, false, false);
+    for (i, &b) in bytes.iter().enumerate() {
+        if in_str {
+            match (esc, b) { (true, _) => esc = false, (_, b'\\') => esc = true, (_, b'"') => in_str = false, _ => {} }
+            continue;
+        }
+        match b {
+            b'"' if start.is_some() => in_str = true,
+            b'{' => { if depth == 0 { start = Some(i) } depth += 1 }
+            b'}' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    if let Ok(v) = serde_json::from_str(&text[start?..=i]) { return Some(v) }
+                    start = None;
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
@@ -145,10 +258,12 @@ pub async fn produce(s: &Settings, reel: &mut Reel, out: &Path, progress: Progre
     let mut input = RenderInput::default();
     if !s.voice.url.is_empty() {
         progress("voice", 0.0);
-        let v = voice_reel(s, reel, &workdir).await?;
-        input.words = v.words;
-        input.voice = Some(v.wav);
-        input.duration = v.duration;
+        let voiced = if reel.preset == "captions" { Some(voice_reel(s, reel, &workdir).await?) } else { voice_scene(s, reel, &workdir).await? };
+        if let Some(v) = voiced {
+            input.words = v.words;
+            input.voice = Some(v.wav);
+            input.duration = v.duration;
+        }
     }
     input.background = pick_file(&s.backgrounds_dir, VIDEO_EXTS);
     input.music = pick_file(&s.music_dir, AUDIO_EXTS);
@@ -171,6 +286,16 @@ pub async fn produce(s: &Settings, reel: &mut Reel, out: &Path, progress: Progre
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_json() {
+        let v = extract_json("<think>x</think>Sure:
+```json
+{\"a\": \"b}\", \"n\": {\"x\": 1}}
+```").unwrap();
+        assert_eq!(v["a"], "b}");
+        assert_eq!(v["n"]["x"], 1);
+    }
 
     #[test]
     fn cleans_numbering() {

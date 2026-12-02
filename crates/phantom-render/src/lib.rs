@@ -173,6 +173,43 @@ pub fn resolve_fields(preset: &dyn Preset, reel: &Reel) -> BTreeMap<String, Valu
     m
 }
 
+/// What a reel's scene says about itself before rendering: its length and what the voice reads.
+pub struct SceneInfo {
+    pub duration: f32,
+    pub narration: Vec<Narration>,
+}
+
+/// Ask the reel's scene for its duration and narration (with fields resolved).
+pub fn scene_info(reel: &Reel) -> anyhow::Result<SceneInfo> {
+    let preset = presets::by_id(&reel.preset).ok_or_else(|| anyhow::anyhow!("unknown scene '{}'", reel.preset))?;
+    let fields = resolve_fields(preset.as_ref(), reel);
+    let fonts = text::Fonts::load()?;
+    let words = words_from_script(reel);
+    let (w, h) = reel.aspect.size();
+    let ctx = FrameCtx { reel, fields: &fields, words: &words, t: 0.0, duration: 0.0, width: w, height: h, fonts: &fonts, transparent: false };
+    Ok(SceneInfo { duration: preset.duration(&ctx), narration: preset.narration(&ctx) })
+}
+
+/// Render one frame of `reel` (at `t`, or 40% of the way through) to a PNG `width` px wide.
+pub fn render_still(reel: &Reel, t: Option<f32>, width: u32, out: &std::path::Path) -> anyhow::Result<()> {
+    let preset = presets::by_id(&reel.preset).ok_or_else(|| anyhow::anyhow!("unknown scene '{}'", reel.preset))?;
+    let fields = resolve_fields(preset.as_ref(), reel);
+    let fonts = text::Fonts::load()?;
+    let words = words_from_script(reel);
+    let (w, h) = reel.aspect.size();
+    let probe = FrameCtx { reel, fields: &fields, words: &words, t: 0.0, duration: 0.0, width: w, height: h, fonts: &fonts, transparent: false };
+    let duration = preset.duration(&probe);
+    let ctx = FrameCtx { t: t.unwrap_or(duration * 0.4), duration, ..probe };
+    let mut c = Canvas::new(w, h);
+    c.clear(tiny_skia::Color::BLACK);
+    preset.draw(&ctx, &mut c);
+    let height = (h as f32 * width as f32 / w as f32).round() as u32;
+    let mut small = Canvas::new(width, height);
+    small.draw_image(&c.pix, 0.0, 0.0, width as f32, height as f32);
+    small.pix.save_png(out)?;
+    Ok(())
+}
+
 /// Index of the script line active at time `t`.
 pub fn active_line(reel: &Reel, t: f32) -> Option<usize> {
     reel.script.iter().rposition(|l| l.seconds <= t)

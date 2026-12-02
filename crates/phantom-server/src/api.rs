@@ -52,6 +52,8 @@ pub async fn serve(store: Store, addr: &str) -> Result<()> {
         .route("/api/reels", post(create_reel))
         .route("/api/reels/:id", post(update_reel).delete(delete_reel))
         .route("/api/reels/:id/render", post(render_reel))
+        .route("/api/catalog", get(catalog))
+        .route("/api/preview/:style", get(preview))
         .nest_service("/media", tower_http::services::ServeDir::new(media))
         .with_state(app);
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -63,6 +65,53 @@ pub async fn serve(store: Store, addr: &str) -> Result<()> {
 async fn state(State(app): State<App>) -> Json<Value> {
     let st = app.store.lock().await;
     Json(json!({ "settings": st.db.settings, "reels": st.db.reels, "jobs": app.jobs.snapshot() }))
+}
+
+/// Styles (what the gallery shows) and scenes (with their editable fields).
+async fn catalog() -> Json<Value> {
+    let styles: Vec<Value> = std::iter::once(json!({
+        "id": "captions", "name": "Captions", "label": "captions", "scene": "captions",
+        "about": "Word-by-word captions over your own footage, timed to the voice.", "best_on": "Every platform",
+    }))
+    .chain(phantom_render::styles::all().iter().map(|s| json!({
+        "id": s.id, "name": s.name, "label": s.label, "scene": s.scene, "about": s.about, "best_on": s.best_on,
+    })))
+    .collect();
+    let scenes: Vec<Value> = phantom_render::presets::all()
+        .iter()
+        .map(|p| json!({ "id": p.id(), "name": p.name(), "about": p.about(), "fields": p.fields() }))
+        .collect();
+    Json(json!({ "styles": styles, "scenes": scenes }))
+}
+
+/// A still of a style rendered with its default fields (cached on disk).
+async fn preview(State(app): State<App>, Path(style): Path<String>) -> Response {
+    let style = style.trim_end_matches(".png").to_string();
+    let dir = phantom_core::Store::default_dir().join("previews");
+    let path = dir.join(format!("{style}-v{}.png", env!("CARGO_PKG_VERSION")));
+    if !path.exists() {
+        let _gpu = app.jobs.gpu.lock().await; // don't compete with a running render
+        let p2 = path.clone();
+        let made = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+            std::fs::create_dir_all(p2.parent().unwrap())?;
+            let mut reel = Reel::new("Preview", "captions");
+            if let Some(s) = phantom_render::styles::by_id(&style) {
+                reel.preset = s.scene.to_string();
+                reel.fields = s.defaults.iter().map(|(k, v)| (k.to_string(), Value::String(v.to_string()))).collect();
+            }
+            reel.script = parse_script("Your phone is *stealing* your sleep
+Blue light says it is still *daytime*");
+            phantom_render::render_still(&reel, None, 360, &p2)
+        })
+        .await;
+        if let Ok(Err(e)) | Err(e) = made.map_err(anyhow::Error::from) {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response();
+        }
+    }
+    match tokio::fs::read(&path).await {
+        Ok(b) => ([("content-type", "image/png"), ("cache-control", "max-age=86400")], b).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, e.to_string()).into_response(),
+    }
 }
 
 async fn save_settings(State(app): State<App>, Json(s): Json<Settings>) -> R<Json<Value>> {
@@ -85,6 +134,9 @@ async fn voices(State(app): State<App>) -> R<Json<Vec<String>>> {
 #[derive(Deserialize)]
 struct NewReel {
     idea: String,
+    /// Style id from /api/catalog; default "captions".
+    #[serde(default)]
+    style: Option<String>,
     /// Skip the AI and use this script.
     #[serde(default)]
     script: Option<String>,
@@ -93,6 +145,11 @@ struct NewReel {
 async fn create_reel(State(app): State<App>, Json(req): Json<NewReel>) -> R<Json<Reel>> {
     let mut reel = Reel::new(req.idea.chars().take(70).collect::<String>(), "captions");
     reel.idea = req.idea.clone();
+    if let Some(st) = req.style.as_deref().filter(|s| *s != "captions") {
+        let def = phantom_render::styles::by_id(st).ok_or_else(|| anyhow::anyhow!("unknown style {st}"))?;
+        reel.style = st.to_string();
+        reel.preset = def.scene.to_string();
+    }
     if let Some(s) = &req.script {
         reel.script = parse_script(s);
     }
@@ -102,7 +159,8 @@ async fn create_reel(State(app): State<App>, Json(req): Json<NewReel>) -> R<Json
         st.db.reels.insert(0, reel.clone());
         st.save()?;
     }
-    spawn_job(app, reel.id, reel.script.is_empty());
+    let needs_writing = if reel.preset == "captions" { reel.script.is_empty() } else { req.script.is_none() };
+    spawn_job(app, reel.id, needs_writing);
     Ok(Json(reel))
 }
 
@@ -110,6 +168,7 @@ async fn create_reel(State(app): State<App>, Json(req): Json<NewReel>) -> R<Json
 struct ReelPatch {
     title: Option<String>,
     script: Option<String>,
+    fields: Option<std::collections::BTreeMap<String, Value>>,
 }
 
 async fn update_reel(State(app): State<App>, Path(id): Path<Uuid>, Json(p): Json<ReelPatch>) -> R<Json<Reel>> {
@@ -117,6 +176,7 @@ async fn update_reel(State(app): State<App>, Path(id): Path<Uuid>, Json(p): Json
     let r = st.db.reels.iter_mut().find(|r| r.id == id).ok_or_else(|| anyhow::anyhow!("no such reel"))?;
     if let Some(t) = p.title { r.title = t; }
     if let Some(s) = p.script { r.script = parse_script(&s); }
+    if let Some(f) = p.fields { r.fields = f; }
     let out = r.clone();
     st.save()?;
     Ok(Json(out))
@@ -166,7 +226,13 @@ async fn run_job(app: &App, id: Uuid, write_script: bool) -> Result<()> {
     };
     if write_script {
         app.jobs.set(id, "script", 0.0);
-        reel.script = phantom_engine::write_script(&settings, &reel.idea).await?;
+        if reel.preset == "captions" {
+            reel.script = phantom_engine::write_script(&settings, &reel.idea).await?;
+        } else {
+            let (scene, fields) = phantom_engine::write_fields(&settings, &reel.idea, &reel.style).await?;
+            reel.preset = scene;
+            reel.fields = fields;
+        }
     }
     std::fs::create_dir_all(&dir)?;
     let out = dir.join(format!("{id}.mp4"));

@@ -300,6 +300,8 @@ pub enum Style {
     Color(Color),
     Linear { x0: f32, y0: f32, x1: f32, y1: f32, stops: Vec<(f32, Color)> },
     Radial { x0: f32, y0: f32, r0: f32, x1: f32, y1: f32, r1: f32, stops: Vec<(f32, Color)> },
+    /// `ctx.createPattern(img, "repeat")`: the image tiled from the user-space origin.
+    Pattern { image: Arc<Pixmap>, smoothing: bool },
 }
 
 impl From<&str> for Style {
@@ -318,6 +320,134 @@ impl From<Color> for Style {
 /// Like `ctx.createLinearGradient(...)` followed by `addColorStop`s.
 pub fn linear_gradient(x0: f32, y0: f32, x1: f32, y1: f32, stops: &[(f32, &str)]) -> Style {
     Style::Linear { x0, y0, x1, y1, stops: stops.iter().map(|(o, c)| (*o, parse_color(c))).collect() }
+}
+
+/// Like `ctx.createPattern(img, "repeat")`. The image is tiled in user space
+/// (so `translate` before filling shifts the tiles, as in the browser).
+pub fn pattern(img: &Pixmap) -> Style {
+    Style::Pattern { image: Arc::new(img.clone()), smoothing: true }
+}
+
+/// [`pattern`] from an already shared image (no copy).
+pub fn pattern_shared(img: Arc<Pixmap>) -> Style {
+    Style::Pattern { image: img, smoothing: true }
+}
+
+/// One step of a CSS `filter` (`ctx.filter = "blur(4px) saturate(2)"`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FilterOp {
+    Blur(f32),
+    Brightness(f32),
+    Contrast(f32),
+    Saturate(f32),
+    Grayscale(f32),
+    Sepia(f32),
+    Invert(f32),
+    /// Degrees.
+    HueRotate(f32),
+    Opacity(f32),
+}
+
+/// Parse a CSS filter list. `"none"`/empty gives an empty list; unknown functions are skipped.
+pub fn parse_filter(css: &str) -> Vec<FilterOp> {
+    let mut out = Vec::new();
+    let mut rest = css.trim();
+    while let Some(open) = rest.find('(') {
+        let name = rest[..open].trim().to_ascii_lowercase();
+        let Some(close) = rest[open..].find(')') else { break };
+        let arg = rest[open + 1..open + close].trim().to_string();
+        rest = &rest[open + close + 1..];
+        let num = |s: &str| -> Option<f32> {
+            let s = s.trim();
+            if let Some(v) = s.strip_suffix('%') {
+                v.trim().parse::<f32>().ok().map(|v| v / 100.0)
+            } else {
+                s.trim_end_matches("px").trim_end_matches("deg").trim().parse().ok()
+            }
+        };
+        let v = if arg.is_empty() { None } else { num(&arg) };
+        out.push(match name.as_str() {
+            "blur" => FilterOp::Blur(v.unwrap_or(0.0)),
+            "brightness" => FilterOp::Brightness(v.unwrap_or(1.0)),
+            "contrast" => FilterOp::Contrast(v.unwrap_or(1.0)),
+            "saturate" => FilterOp::Saturate(v.unwrap_or(1.0)),
+            "grayscale" => FilterOp::Grayscale(v.unwrap_or(1.0)),
+            "sepia" => FilterOp::Sepia(v.unwrap_or(1.0)),
+            "invert" => FilterOp::Invert(v.unwrap_or(1.0)),
+            "hue-rotate" => FilterOp::HueRotate(v.unwrap_or(0.0)),
+            "opacity" => FilterOp::Opacity(v.unwrap_or(1.0)),
+            _ => continue,
+        });
+    }
+    out
+}
+
+/// Apply colour filters (everything except blur, which is [`blur_pixmap`]) to
+/// premultiplied pixels, using the CSS Filter Effects matrices.
+pub fn apply_color_filters(p: &mut Pixmap, ops: &[FilterOp]) {
+    let mats: Vec<[f32; 12]> = ops.iter().filter_map(|op| color_matrix(*op)).collect();
+    let opacity: f32 = ops.iter().map(|op| if let FilterOp::Opacity(a) = op { a.clamp(0.0, 1.0) } else { 1.0 }).product();
+    if mats.is_empty() && opacity >= 1.0 {
+        return;
+    }
+    for px in p.data_mut().chunks_exact_mut(4) {
+        let a = px[3] as f32 / 255.0;
+        if a <= 0.0 {
+            continue;
+        }
+        let (mut r, mut g, mut b) = (px[0] as f32 / 255.0 / a, px[1] as f32 / 255.0 / a, px[2] as f32 / 255.0 / a);
+        for m in &mats {
+            let nr = m[0] * r + m[1] * g + m[2] * b + m[3];
+            let ng = m[4] * r + m[5] * g + m[6] * b + m[7];
+            let nb = m[8] * r + m[9] * g + m[10] * b + m[11];
+            r = nr.clamp(0.0, 1.0);
+            g = ng.clamp(0.0, 1.0);
+            b = nb.clamp(0.0, 1.0);
+        }
+        let a2 = a * opacity;
+        px[0] = (r * a2 * 255.0).round() as u8;
+        px[1] = (g * a2 * 255.0).round() as u8;
+        px[2] = (b * a2 * 255.0).round() as u8;
+        px[3] = (a2 * 255.0).round() as u8;
+    }
+}
+
+fn color_matrix(op: FilterOp) -> Option<[f32; 12]> {
+    Some(match op {
+        FilterOp::Brightness(k) => [k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, k, 0.0],
+        FilterOp::Contrast(k) => {
+            let o = 0.5 - 0.5 * k;
+            [k, 0.0, 0.0, o, 0.0, k, 0.0, o, 0.0, 0.0, k, o]
+        }
+        FilterOp::Saturate(s) => [
+            0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0.0,
+            0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0.0,
+            0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0.0,
+        ],
+        FilterOp::Grayscale(k) => return color_matrix(FilterOp::Saturate(1.0 - k.clamp(0.0, 1.0))),
+        FilterOp::Sepia(k) => {
+            let i = 1.0 - k.clamp(0.0, 1.0);
+            [
+                0.393 + 0.607 * i, 0.769 - 0.769 * i, 0.189 - 0.189 * i, 0.0,
+                0.349 - 0.349 * i, 0.686 + 0.314 * i, 0.168 - 0.168 * i, 0.0,
+                0.272 - 0.272 * i, 0.534 - 0.534 * i, 0.131 + 0.869 * i, 0.0,
+            ]
+        }
+        FilterOp::Invert(k) => {
+            let k = k.clamp(0.0, 1.0);
+            let m = 1.0 - 2.0 * k;
+            [m, 0.0, 0.0, k, 0.0, m, 0.0, k, 0.0, 0.0, m, k]
+        }
+        FilterOp::HueRotate(deg) => {
+            let (s, c) = deg.to_radians().sin_cos();
+            [
+                0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0.0,
+                0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0.0,
+                0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0.0,
+            ]
+        }
+        FilterOp::Blur(_) | FilterOp::Opacity(_) => return None,
+    })
 }
 
 /// Like `ctx.createRadialGradient(...)` followed by `addColorStop`s.
@@ -354,6 +484,7 @@ struct State {
     blend: BlendMode,
     clip: Option<Arc<Mask>>,
     smoothing: bool,
+    filter: Vec<FilterOp>,
 }
 
 /// A drawing surface with the Canvas 2D API.
@@ -394,6 +525,7 @@ impl Canvas {
                 blend: BlendMode::SourceOver,
                 clip: None,
                 smoothing: true,
+                filter: Vec::new(),
             },
             stack: Vec::new(),
             path: PathBuilder::new(),
@@ -468,6 +600,10 @@ impl Canvas {
     pub fn set_shadow_blur(&mut self, b: f32) { self.state.shadow_blur = b.max(0.0); }
     pub fn set_shadow_offset(&mut self, x: f32, y: f32) { self.state.shadow_x = x; self.state.shadow_y = y; }
     pub fn set_image_smoothing(&mut self, on: bool) { self.state.smoothing = on; }
+    /// `ctx.filter = "blur(10px) saturate(2)"`; `"none"` clears it. While a filter is
+    /// set, every fill/stroke/text/image is drawn to a layer, filtered, then composited.
+    pub fn set_filter(&mut self, css: &str) { self.state.filter = parse_filter(css); }
+    pub fn filter(&self) -> &[FilterOp] { &self.state.filter }
     /// `ctx.globalCompositeOperation`
     pub fn set_composite(&mut self, op: &str) {
         self.state.blend = match op {
@@ -585,7 +721,7 @@ impl Canvas {
     fn take_path(&self) -> Option<Path> { self.path.clone().finish() }
 
     // ── painting ──
-    fn shader(&self, style: &Style) -> Shader<'static> {
+    fn shader<'a>(&self, style: &'a Style) -> Shader<'a> {
         let stops = |s: &[(f32, Color)]| s.iter().map(|(o, c)| GradientStop::new(o.clamp(0.0, 1.0), *c)).collect::<Vec<_>>();
         match style {
             Style::Color(c) => Shader::SolidColor(*c),
@@ -594,15 +730,29 @@ impl Canvas {
                 LinearGradient::new(Point::from_xy(*x0, *y0), Point::from_xy(*x1, *y1), stops(s), SpreadMode::Pad, Transform::identity())
                     .unwrap_or(Shader::SolidColor(s.first().map_or(Color::TRANSPARENT, |x| x.1)))
             }
-            Style::Radial { x0, y0, r0: _, x1, y1, r1, stops: s } => {
+            Style::Radial { x0, y0, r0, x1, y1, r1, stops: s } => {
                 if s.len() == 1 { return Shader::SolidColor(s[0].1) }
+                // tiny-skia's radial starts at radius 0: map the stops onto r0..r1 so an
+                // inner radius (createRadialGradient(x, y, r0, x, y, r1)) works.
+                let mapped: Vec<(f32, Color)>;
+                let s: &[(f32, Color)] = if *r0 > 0.0 && *r1 > *r0 {
+                    let k = |o: f32| (r0 + o.clamp(0.0, 1.0) * (r1 - r0)) / r1;
+                    mapped = std::iter::once((0.0, s[0].1)).chain(s.iter().map(|(o, c)| (k(*o), *c))).collect();
+                    &mapped
+                } else {
+                    s
+                };
                 RadialGradient::new(Point::from_xy(*x0, *y0), Point::from_xy(*x1, *y1), *r1, stops(s), SpreadMode::Pad, Transform::identity())
                     .unwrap_or(Shader::SolidColor(s.last().map_or(Color::TRANSPARENT, |x| x.1)))
+            }
+            Style::Pattern { image, smoothing } => {
+                let q = if *smoothing && self.state.smoothing { tiny_skia::FilterQuality::Bilinear } else { tiny_skia::FilterQuality::Nearest };
+                Pattern::new(image.as_ref().as_ref(), SpreadMode::Repeat, q, 1.0, Transform::identity())
             }
         }
     }
 
-    fn paint(&self, style: &Style) -> Paint<'static> {
+    fn paint<'a>(&self, style: &'a Style) -> Paint<'a> {
         let mut p = Paint { shader: self.shader(style), anti_alias: true, blend_mode: self.state.blend, ..Default::default() };
         if self.state.alpha < 1.0 {
             p.shader.apply_opacity(self.state.alpha);
@@ -632,19 +782,78 @@ impl Canvas {
 
     /// Draw `path` (already in user space) filled or stroked, with shadow if set.
     fn draw_path(&mut self, path: &Path, stroke: bool, rule: FillRule) {
+        if !self.state.filter.is_empty() {
+            self.draw_filtered(path, stroke, rule, None);
+            return;
+        }
         let ts = self.state.transform;
         if self.has_shadow() {
             self.draw_shadow(path, stroke, rule);
         }
         let clip = self.state.clip.clone();
         if stroke {
-            let paint = self.paint(&self.state.stroke.clone());
+            let style = self.state.stroke.clone();
+            let paint = self.paint(&style);
             let st = self.stroke_props();
             self.pix.stroke_path(path, &paint, &st, ts, clip.as_deref());
         } else {
-            let paint = self.paint(&self.state.fill.clone());
+            let style = self.state.fill.clone();
+            let paint = self.paint(&style);
             self.pix.fill_path(path, &paint, rule, ts, clip.as_deref());
         }
+    }
+
+    /// Filtered drawing: render `path` (filled with `image` when given) into a
+    /// device-space layer around its bounds, run the filter, composite the layer.
+    /// The shadow is skipped while a filter is set.
+    fn draw_filtered(&mut self, path: &Path, stroke: bool, rule: FillRule, image: Option<Paint<'_>>) {
+        let ts = self.state.transform;
+        let Some(dev) = path.clone().transform(ts) else { return };
+        let mut b = dev.bounds();
+        if stroke {
+            let pad = self.state.line_width * ts.get_scale().0.abs().max(ts.get_scale().1.abs());
+            b = Rect::from_ltrb(b.left() - pad, b.top() - pad, b.right() + pad, b.bottom() + pad).unwrap_or(b);
+        }
+        let blur: f32 = self.state.filter.iter().map(|f| if let FilterOp::Blur(r) = f { *r } else { 0.0 }).sum();
+        let pad = (blur * 1.5).ceil() + 2.0;
+        let (cw, ch) = (self.pix.width() as f32, self.pix.height() as f32);
+        let l = (b.left() - pad).max(-pad).floor();
+        let t = (b.top() - pad).max(-pad).floor();
+        let r = (b.right() + pad).min(cw + pad).ceil();
+        let btm = (b.bottom() + pad).min(ch + pad).ceil();
+        if r <= l || btm <= t {
+            return;
+        }
+        let (w, h) = ((r - l) as u32, (btm - t) as u32);
+        if w == 0 || h == 0 || w > 8192 || h > 8192 {
+            return;
+        }
+        let Some(mut layer) = Pixmap::new(w, h) else { return };
+        let lt = ts.post_translate(-l, -t);
+        if let Some(mut p) = image {
+            p.blend_mode = BlendMode::SourceOver;
+            layer.fill_path(path, &p, rule, lt, None);
+        } else if stroke {
+            let style = self.state.stroke.clone();
+            let mut paint = self.paint(&style);
+            paint.blend_mode = BlendMode::SourceOver;
+            layer.stroke_path(path, &paint, &self.stroke_props(), lt, None);
+        } else {
+            let style = self.state.fill.clone();
+            let mut paint = self.paint(&style);
+            paint.blend_mode = BlendMode::SourceOver;
+            layer.fill_path(path, &paint, rule, lt, None);
+        }
+        for op in self.state.filter.clone() {
+            match op {
+                // CSS blur(r) is a Gaussian with standard deviation r.
+                FilterOp::Blur(s) => blur_pixmap(&mut layer, s),
+                other => apply_color_filters(&mut layer, &[other]),
+            }
+        }
+        let pp = PixmapPaint { opacity: 1.0, blend_mode: self.state.blend, quality: tiny_skia::FilterQuality::Nearest };
+        let clip = self.state.clip.clone();
+        self.pix.draw_pixmap(l as i32, t as i32, layer.as_ref(), &pp, Transform::identity(), clip.as_deref());
     }
 
     fn draw_shadow(&mut self, path: &Path, stroke: bool, rule: FillRule) {
@@ -784,6 +993,10 @@ impl Canvas {
         paint.anti_alias = self.state.smoothing;
         let Some(rect) = Rect::from_xywh(dx.min(dx + dw), dy.min(dy + dh), dw.abs(), dh.abs()) else { return };
         let path = PathBuilder::from_rect(rect);
+        if !self.state.filter.is_empty() {
+            self.draw_filtered(&path, false, FillRule::Winding, Some(paint));
+            return;
+        }
         if self.has_shadow() {
             self.draw_shadow(&path, false, FillRule::Winding);
         }
