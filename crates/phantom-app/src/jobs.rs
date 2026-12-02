@@ -37,12 +37,10 @@ impl Jobs {
     pub fn write_script(&self, ai: AiSettings, reel: Uuid, idea: String) {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         self.rt.spawn(async move {
-            let p = phantom_ai::from_settings(&ai);
-            let msgs = [
-                phantom_ai::Message::system(SCRIPT_PROMPT),
-                phantom_ai::Message::user(idea),
-            ];
-            let result = p.chat(&msgs).await;
+            let settings = phantom_core::Settings { ai, ..Default::default() };
+            let result = phantom_engine::write_script(&settings, &idea).await.map(|lines| {
+                lines.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n")
+            });
             Self::send(&tx, &ctx, JobResult::Script { reel, result });
         });
     }
@@ -65,25 +63,19 @@ impl Jobs {
         });
     }
 
-    pub fn render(&self, reel: Reel, out: std::path::PathBuf, ffmpeg: String, fps: u32) {
+    /// Voice (if a voice service is set) and render through the shared engine.
+    pub fn render(&self, mut reel: Reel, out: std::path::PathBuf, settings: phantom_core::Settings) {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
-        std::thread::spawn(move || {
+        self.rt.spawn(async move {
             let id = reel.id;
-            let ptx = tx.clone();
-            let pctx = ctx.clone();
-            let opts = phantom_render::RenderOptions {
-                ffmpeg: ffmpeg.into(),
-                fps,
-                on_progress: Some(Box::new(move |p| Self::send(&ptx, &pctx, JobResult::RenderProgress { reel: id, progress: p }))),
-            };
-            let result = phantom_render::render_reel(&reel, &out, &opts).map(|_| out);
+            let (ptx, pctx) = (tx.clone(), ctx.clone());
+            let progress: phantom_engine::Progress = Arc::new(move |stage: &str, p: f32| {
+                if stage == "render" {
+                    Self::send(&ptx, &pctx, JobResult::RenderProgress { reel: id, progress: p });
+                }
+            });
+            let result = phantom_engine::produce(&settings, &mut reel, &out, progress).await;
             Self::send(&tx, &ctx, JobResult::Rendered { reel: id, result });
         });
     }
 }
-
-const SCRIPT_PROMPT: &str = "You write scripts for short vertical videos (15-40 seconds). \
-Reply with ONLY the script, one row per line, in the format `seconds | line`. \
-`seconds` is when the line appears (start at 0, 2-4 seconds apart). \
-`line` is the caption the voice reads; wrap the one key word in *asterisks*. \
-Open with a hook in the first line. 6-10 rows. No numbering, no commentary.";

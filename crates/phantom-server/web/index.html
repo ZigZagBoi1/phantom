@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phantom</title>
+<style>
+  :root { --bg:#0b0a12; --panel:#15131f; --line:#2a2638; --text:#ecebf3; --muted:#9a96ad; --accent:#8b5cf6; --ok:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 24px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; }
+  nav button { background:none; border:0; color:var(--muted); font:inherit; padding:6px 10px; border-radius:8px; cursor:pointer; }
+  nav button.on { color:var(--text); background:var(--panel); }
+  main { max-width:1100px; margin:0 auto; padding:24px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  textarea,input,select { width:100%; background:#0f0e17; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; }
+  textarea { min-height:90px; resize:vertical; }
+  button.primary { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 18px; font-weight:600; cursor:pointer; }
+  button.ghost { background:none; border:1px solid var(--line); color:var(--text); border-radius:10px; padding:7px 12px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
+  .reel video { width:100%; aspect-ratio:9/16; border-radius:10px; background:#000; display:block; }
+  .reel .ph { aspect-ratio:9/16; border-radius:10px; background:#0f0e17; display:flex; align-items:center; justify-content:center; color:var(--muted); text-align:center; padding:16px; }
+  .reel h3 { font-size:14px; margin:10px 0 4px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .bar { height:6px; background:#0f0e17; border-radius:4px; overflow:hidden; margin-top:8px; width:80%; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .err { color:var(--bad); font-size:12px; word-break:break-word; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:12px; margin-top:8px; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:10px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>👻 Phantom</h1>
+  <nav><button data-p="reels" class="on">Reels</button><button data-p="settings">Settings</button></nav>
+</header>
+<main>
+  <section id="reels">
+    <div class="card">
+      <label style="margin-top:0">What's the video about?</label>
+      <textarea id="idea" placeholder="e.g. Why your phone is quietly wrecking your sleep"></textarea>
+      <details><summary>Use my own script instead (one line per row, *word* to highlight)</summary>
+        <textarea id="ownScript" placeholder="Your phone is *stealing* your sleep."></textarea></details>
+      <div class="row" style="margin-top:12px"><button class="primary" id="make">Make video</button><span class="muted" id="who"></span></div>
+    </div>
+    <div class="grid" id="list"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="card">
+      <h3 style="margin-top:0">AI</h3>
+      <div class="two">
+        <div><label>Server URL</label><input id="ai_base_url"></div>
+        <div><label>Model</label><div class="row" style="flex-wrap:nowrap"><input id="ai_model"><button class="ghost" id="loadModels">List</button></div>
+          <select id="modelList" hidden></select></div>
+        <div><label>Temperature</label><input id="ai_temperature" type="number" step="0.05" min="0" max="1.5"></div>
+        <div><label>Max tokens</label><input id="ai_max_tokens" type="number"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Voice</h3>
+      <div class="two">
+        <div><label>Voice service URL (empty = no voice)</label><input id="voice_url"></div>
+        <div><label>Voice</label><select id="voice_voice"></select></div>
+        <div><label>Speed</label><input id="voice_speed" type="number" step="0.05" min="0.7" max="1.4"></div>
+        <div><label>Pause between lines (s)</label><input id="voice_gap" type="number" step="0.02"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Video</h3>
+      <div class="two">
+        <div><label>Encoder</label><select id="encoder"><option value="x264">x264 (best quality)</option><option value="nvenc">NVENC (fast, GPU)</option></select></div>
+        <div><label>FPS</label><select id="fps"><option>30</option><option>60</option></select></div>
+        <div><label>Background clips folder (empty = gradient)</label><input id="backgrounds_dir"></div>
+        <div><label>Music folder (empty = none)</label><input id="music_dir"></div>
+        <div><label>Output folder (empty = default)</label><input id="output_dir"></div>
+        <div><label>ffmpeg</label><input id="ffmpeg_path"></div>
+      </div>
+      <div class="row" style="margin-top:16px"><button class="primary" id="save">Save settings</button></div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+let S = null, editing = false;
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  ['reels','settings'].forEach(p => $('#' + p).hidden = p !== b.dataset.p);
+  if (b.dataset.p === 'settings') fillSettings();
+});
+
+const fields = { ai_base_url:['ai','base_url'], ai_model:['ai','model'], ai_temperature:['ai','temperature',Number], ai_max_tokens:['ai','max_tokens',Number],
+  voice_url:['voice','url'], voice_voice:['voice','voice'], voice_speed:['voice','speed',Number], voice_gap:['voice','gap',Number],
+  encoder:['encoder'], fps:['fps',Number], backgrounds_dir:['backgrounds_dir'], music_dir:['music_dir'], output_dir:['output_dir'], ffmpeg_path:['ffmpeg_path'] };
+const getp = (o, p) => p.reduce((a, k) => a?.[k], o);
+async function fillSettings() {
+  const vs = $('#voice_voice');
+  try { const v = await api('/api/voices'); vs.innerHTML = v.map(x => `<option>${esc(x)}</option>`).join(''); } catch { vs.innerHTML = `<option>${esc(S.settings.voice.voice)}</option>`; }
+  for (const [id, [...p]] of Object.entries(fields)) { const path = p.filter(x => typeof x === 'string'); $('#' + id).value = getp(S.settings, path); }
+}
+$('#save').onclick = async () => {
+  const s = structuredClone(S.settings);
+  for (const [id, p] of Object.entries(fields)) {
+    const conv = typeof p.at(-1) === 'function' ? p.at(-1) : String; const path = p.filter(x => typeof x === 'string');
+    let o = s; path.slice(0, -1).forEach(k => o = o[k]); o[path.at(-1)] = conv($('#' + id).value);
+  }
+  try { await api('/api/settings', { method:'POST', body: JSON.stringify(s) }); toast('Saved'); refresh(); } catch (e) { toast(e.message); }
+};
+$('#loadModels').onclick = async () => {
+  try { const m = await api('/api/models'); const sel = $('#modelList'); sel.hidden = false;
+    sel.innerHTML = '<option value="">pick a model…</option>' + m.map(x => `<option>${esc(x)}</option>`).join('');
+    sel.onchange = () => { if (sel.value) $('#ai_model').value = sel.value; };
+  } catch (e) { toast(e.message); }
+};
+
+$('#make').onclick = async () => {
+  const idea = $('#idea').value.trim(), script = $('#ownScript').value.trim();
+  if (!idea && !script) return toast('Write an idea first');
+  $('#make').disabled = true;
+  try { await api('/api/reels', { method:'POST', body: JSON.stringify({ idea: idea || script.split('\n')[0], script: script || null }) });
+    $('#idea').value = ''; $('#ownScript').value = ''; refresh(); } catch (e) { toast(e.message); }
+  $('#make').disabled = false;
+};
+
+const stageLabel = { queued:'Waiting for the GPU…', script:'Writing the script…', voice:'Recording the voice…', render:'Rendering', failed:'Failed' };
+function reelCard(r) {
+  const j = S.jobs[r.id];
+  const file = r.output ? r.output.split(/[\\/]/).pop() : null;
+  let top;
+  if (r.status === 'ready' && file) top = `<video src="/media/${encodeURIComponent(file)}?v=${Date.parse(r.created)}" controls preload="metadata" playsinline></video>`;
+  else if (j) top = `<div class="ph"><div style="width:100%">${stageLabel[j.stage] || esc(j.stage)}${j.stage === 'render' ? ' ' + Math.round(j.progress*100) + '%' : ''}
+      <div class="bar" style="margin:8px auto"><i style="width:${Math.round((j.stage==='render'?j.progress:0.05)*100)}%"></i></div>${j.error ? `<div class="err">${esc(j.error)}</div>` : ''}</div></div>`;
+  else top = `<div class="ph">${r.status === 'failed' ? 'Failed. Edit the script or settings, then render again.' : 'Not rendered yet'}</div>`;
+  const script = r.script.map(l => l.text).join('\n');
+  return `<div class="reel card" style="padding:12px">${top}<h3>${esc(r.title)}</h3>
+    <details><summary>Script (${r.script.length} lines)</summary><textarea data-id="${r.id}" class="scr" rows="8">${esc(script)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="ghost" data-act="saveRender" data-id="${r.id}" ${r.status==='rendering'?'disabled':''}>Save &amp; render again</button></div></details>
+    <div class="row" style="margin-top:8px">${file ? `<a class="ghost" style="text-decoration:none;color:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:10px" href="/media/${encodeURIComponent(file)}" download>Download</a>` : ''}
+    <button class="ghost" data-act="del" data-id="${r.id}">Delete</button></div></div>`;
+}
+$('#list').onclick = async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.dataset.id;
+  try {
+    if (b.dataset.act === 'del') { if (!confirm('Delete this reel and its video?')) return; await api('/api/reels/' + id, { method:'DELETE' }); }
+    if (b.dataset.act === 'saveRender') { const t = document.querySelector(`textarea.scr[data-id="${id}"]`).value;
+      await api('/api/reels/' + id, { method:'POST', body: JSON.stringify({ script: t }) }); await api(`/api/reels/${id}/render`, { method:'POST' }); }
+    refresh();
+  } catch (err) { toast(err.message); }
+};
+$('#list').addEventListener('focusin', () => editing = true);
+$('#list').addEventListener('focusout', () => editing = false);
+
+async function refresh() {
+  try { S = await api('/api/state'); } catch { return; }
+  $('#who').textContent = `${S.settings.ai.model} · ${S.settings.voice.url ? S.settings.voice.voice : 'no voice'} · ${S.settings.encoder}`;
+  const open = new Set([...document.querySelectorAll('#list details[open] textarea')].map(t => t.dataset.id));
+  if (!editing) {
+    $('#list').innerHTML = S.reels.map(reelCard).join('') || '<p class="muted">No videos yet. Describe one above.</p>';
+    open.forEach(id => document.querySelector(`textarea.scr[data-id="${id}"]`)?.closest('details')?.setAttribute('open', ''));
+  }
+}
+refresh(); setInterval(() => { if (S && (Object.keys(S.jobs).length || S.reels.some(r => r.status === 'rendering'))) refresh(); }, 1200);
+</script>
+</body>
+</html>

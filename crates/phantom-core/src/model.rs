@@ -54,18 +54,44 @@ pub struct ScriptLine {
     pub say: Option<String>,
 }
 
-/// Parse the pipe-separated row format the presets use:
-/// `seconds | line | ... | say`. Unknown columns are ignored.
+/// Parse a script: pipe rows (`seconds | line | ... | say`) or plain lines.
 pub fn parse_script(src: &str) -> Vec<ScriptLine> {
+    parse_lines(src)
+}
+
+/// One spoken word with its time on the reel's timeline (seconds).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Word {
+    pub text: String,
+    pub start: f32,
+    pub end: f32,
+    /// Script line this word belongs to.
+    pub line: usize,
+    /// Marked `*like this*` in the script.
+    pub highlight: bool,
+}
+
+/// Parse a pipe row or a bare line. Rows without a leading number still count
+/// (voiced reels take their timing from the voice, not the script).
+pub fn parse_lines(src: &str) -> Vec<ScriptLine> {
+    let mut t = 0.0;
     src.lines()
         .filter_map(|row| {
+            let row = row.trim();
+            if row.is_empty() {
+                return None;
+            }
             let cols: Vec<&str> = row.split('|').map(str::trim).collect();
-            let seconds = cols.first()?.parse::<f32>().ok()?;
-            let text = cols.get(1).copied().unwrap_or_default().to_string();
-            let say = cols.get(5).filter(|s| !s.is_empty()).map(|s| match *s {
-                "-" => String::new(),
-                s => s.to_string(),
-            });
+            let (seconds, text_col) = match cols.first().and_then(|c| c.parse::<f32>().ok()) {
+                Some(s) => (s, 1),
+                None => (t, 0),
+            };
+            let text = cols.get(text_col).copied().unwrap_or_default().to_string();
+            if text.is_empty() {
+                return None;
+            }
+            t = seconds + 2.5;
+            let say = cols.get(text_col + 4).filter(|s| !s.is_empty()).map(|s| if *s == "-" { String::new() } else { s.to_string() });
             Some(ScriptLine { seconds, text, say })
         })
         .collect()
@@ -84,6 +110,9 @@ pub struct Reel {
     pub created: DateTime<Utc>,
     #[serde(default)]
     pub posted: Vec<(Platform, DateTime<Utc>)>,
+    /// The idea the script was written from.
+    #[serde(default)]
+    pub idea: String,
 }
 
 impl Reel {
@@ -98,6 +127,7 @@ impl Reel {
             output: None,
             created: Utc::now(),
             posted: Vec::new(),
+            idea: String::new(),
         }
     }
 
@@ -134,8 +164,9 @@ mod tests {
 
     #[test]
     fn parses_rows() {
-        let s = parse_script("0 | Hello *world* | | | | \n1.5 | Next | x | | | read this\nbad row");
-        assert_eq!(s.len(), 2);
+        let s = parse_script("0 | Hello *world* | | | | \n1.5 | Next | x | | | read this\n\nplain line");
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[2].text, "plain line");
         assert_eq!(s[0].text, "Hello *world*");
         assert_eq!(s[1].say.as_deref(), Some("read this"));
     }

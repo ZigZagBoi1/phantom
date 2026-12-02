@@ -7,6 +7,7 @@
 
 pub mod anthropic;
 pub mod openai;
+pub mod voice;
 
 use anyhow::Result;
 use async_trait::async_trait;

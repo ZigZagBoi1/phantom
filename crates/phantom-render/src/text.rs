@@ -76,11 +76,26 @@ pub fn draw_line(pix: &mut Pixmap, font: &FontArc, size: f32, x: f32, y: f32, s:
                 return;
             }
             let i = ((py * w + px) * 4) as usize;
+            // Premultiplied source-over, so it is correct on transparent frames too.
             let a = cov.clamp(0.0, 1.0) * (c.alpha() as f32 / 255.0);
-            for (k, v) in [c.red(), c.green(), c.blue()].into_iter().enumerate() {
-                data[i + k] = (v as f32 * a + data[i + k] as f32 * (1.0 - a)) as u8;
+            for (k, v) in [c.red(), c.green(), c.blue(), 255].into_iter().enumerate() {
+                data[i + k] = (v as f32 * a + data[i + k] as f32 * (1.0 - a)).round() as u8;
             }
-            data[i + 3] = 255;
         });
     }
+}
+
+/// Text with a solid black outline of `stroke` px and a soft drop shadow.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_outlined(pix: &mut Pixmap, font: &FontArc, size: f32, x: f32, y: f32, s: &str, color: Color, stroke: f32) {
+    let shadow = Color::from_rgba8(0, 0, 0, 90);
+    let off = stroke * 0.9;
+    draw_line(pix, font, size, x + off, y + off * 1.4, s, shadow);
+    let black = Color::BLACK;
+    const DIRS: usize = 24;
+    for k in 0..DIRS {
+        let a = k as f32 / DIRS as f32 * std::f32::consts::TAU;
+        draw_line(pix, font, size, x + a.cos() * stroke, y + a.sin() * stroke, s, black);
+    }
+    draw_line(pix, font, size, x, y, s, color);
 }

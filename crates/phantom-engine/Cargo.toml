@@ -1,0 +1,16 @@
+[package]
+name = "phantom-engine"
+description = "Phantom end-to-end pipeline: AI script, voice, word timing, render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phantom-core.workspace = true
+phantom-ai.workspace = true
+phantom-render.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+hound = "3.5"
+rand = "0.8"

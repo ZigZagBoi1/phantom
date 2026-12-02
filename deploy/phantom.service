@@ -1,0 +1,12 @@
+[Unit]
+Description=Phantom web UI and API
+After=network.target phantom-voice.service
+
+[Service]
+ExecStart=@BIN@/phantom serve --addr 0.0.0.0:7860
+Restart=on-failure
+RestartSec=5
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=default.target

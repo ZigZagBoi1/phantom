@@ -114,8 +114,7 @@ pub fn show(app: &mut PhantomApp, ui: &mut egui::Ui) {
         let _ = std::fs::create_dir_all(app.store.media_dir());
         let reel = &mut app.store.db.reels[idx];
         reel.status = ReelStatus::Rendering;
-        let s = &app.store.db.settings;
-        app.jobs.render(reel.clone(), out, s.ffmpeg_path.clone(), s.fps);
+        app.jobs.render(reel.clone(), out, app.store.db.settings.clone());
         changed = true;
     }
     if delete {

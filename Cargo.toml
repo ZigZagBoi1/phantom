@@ -13,6 +13,7 @@ rust-version = "1.80"
 phantom-core = { path = "crates/phantom-core" }
 phantom-ai = { path = "crates/phantom-ai" }
 phantom-render = { path = "crates/phantom-render" }
+phantom-engine = { path = "crates/phantom-engine" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

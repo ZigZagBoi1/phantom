@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
-use phantom_core::Reel;
+use phantom_core::{Encoder, Reel, Word};
 use tiny_skia::Pixmap;
 
 use crate::{presets, text::Fonts, FrameCtx};
@@ -11,41 +11,112 @@ use crate::{presets, text::Fonts, FrameCtx};
 pub struct RenderOptions {
     pub ffmpeg: PathBuf,
     pub fps: u32,
+    pub encoder: Encoder,
     /// Called with progress in 0.0..=1.0.
     pub on_progress: Option<Box<dyn Fn(f32) + Send>>,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self { ffmpeg: "ffmpeg".into(), fps: 30, on_progress: None }
+        Self { ffmpeg: "ffmpeg".into(), fps: 30, encoder: Encoder::X264, on_progress: None }
     }
 }
 
-/// Render `reel` to an H.264 MP4 at `out`.
-pub fn render_reel(reel: &Reel, out: &Path, opts: &RenderOptions) -> Result<()> {
-    let preset = presets::by_id(&reel.preset)
-        .with_context(|| format!("unknown preset '{}'", reel.preset))?;
+/// What goes into one render besides the reel itself.
+#[derive(Default)]
+pub struct RenderInput {
+    /// Word timeline; empty = spread over the script timings.
+    pub words: Vec<Word>,
+    /// Voice track (WAV). Sets the video length when present.
+    pub voice: Option<PathBuf>,
+    /// Background clip, looped, scaled and cropped to fill the frame.
+    pub background: Option<PathBuf>,
+    /// Music bed, looped and ducked under the voice.
+    pub music: Option<PathBuf>,
+    /// Length in seconds; 0 = from the reel.
+    pub duration: f32,
+}
+
+fn encoder_args(e: Encoder) -> &'static [&'static str] {
+    match e {
+        Encoder::X264 => &["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p"],
+        Encoder::Nvenc => &[
+            "-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", "18", "-b:v", "0",
+            "-maxrate", "30M", "-bufsize", "60M", "-spatial-aq", "1", "-temporal-aq", "1", "-profile:v", "high", "-pix_fmt", "yuv420p",
+        ],
+    }
+}
+
+/// Render `reel` to an MP4 at `out`.
+pub fn render_reel(reel: &Reel, input: &RenderInput, out: &Path, opts: &RenderOptions) -> Result<()> {
+    let preset = presets::by_id(&reel.preset).with_context(|| format!("unknown preset '{}'", reel.preset))?;
     let fonts = Fonts::load()?;
     let (w, h) = reel.aspect.size();
-    let frames = (reel.duration() * opts.fps as f32).ceil().max(1.0) as u32;
+    let duration = if input.duration > 0.0 { input.duration } else { reel.duration() };
+    let frames = (duration * opts.fps as f32).ceil().max(1.0) as u32;
+    let words = if input.words.is_empty() { crate::words_from_script(reel) } else { input.words.clone() };
+    let transparent = input.background.is_some();
 
-    let mut ff = Command::new(&opts.ffmpeg)
-        .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
-        .args(["-s", &format!("{w}x{h}"), "-r", &opts.fps.to_string(), "-i", "-"])
-        .args(["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+    let mut cmd = Command::new(&opts.ffmpeg);
+    cmd.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
+        .args(["-s", &format!("{w}x{h}"), "-r", &opts.fps.to_string(), "-i", "-"]);
+    let mut next = 1;
+    let mut idx = |cmd: &mut Command, args: &[&str], p: &Path| {
+        cmd.args(args).arg("-i").arg(p);
+        next += 1;
+        next - 1
+    };
+    let bg = input.background.as_deref().map(|p| idx(&mut cmd, &["-stream_loop", "-1"], p));
+    let voice = input.voice.as_deref().map(|p| idx(&mut cmd, &[], p));
+    let music = input.music.as_deref().map(|p| idx(&mut cmd, &["-stream_loop", "-1"], p));
+
+    let fps = opts.fps;
+    let mut graph = match bg {
+        Some(b) => format!(
+            "[{b}:v]scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1,fps={fps},\
+             eq=brightness=-0.05:saturation=1.08[bg];[bg][0:v]overlay=format=auto:alpha=premultiplied:shortest=1[v]"
+        ),
+        None => "[0:v]null[v]".to_string(),
+    };
+    let loud = "loudnorm=I=-14:TP=-1.5:LRA=11";
+    let audio = match (voice, music) {
+        (Some(v), Some(m)) => {
+            graph += &format!(
+                ";[{v}:a]aresample=48000,aformat=channel_layouts=stereo,asplit[v1][v2];\
+                 [{m}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.22[mus];\
+                 [mus][v1]sidechaincompress=threshold=0.02:ratio=12:attack=15:release=400[duck];\
+                 [v2][duck]amix=inputs=2:duration=first:normalize=0,{loud}[a]"
+            );
+            true
+        }
+        (Some(v), None) => {
+            graph += &format!(";[{v}:a]aresample=48000,aformat=channel_layouts=stereo,{loud}[a]");
+            true
+        }
+        (None, Some(m)) => {
+            graph += &format!(";[{m}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.5,{loud}[a]");
+            true
+        }
+        (None, None) => false,
+    };
+    cmd.args(["-filter_complex", &graph, "-map", "[v]"]);
+    if audio {
+        cmd.args(["-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]);
+    }
+    cmd.args(encoder_args(opts.encoder))
+        .args(["-r", &fps.to_string(), "-t", &format!("{duration:.3}"), "-movflags", "+faststart"])
         .arg(out)
         .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("starting ffmpeg ({}) — is it installed?", opts.ffmpeg.display()))?;
+        .stderr(Stdio::piped());
 
+    tracing::debug!(?cmd, "ffmpeg");
+    let mut ff = cmd.spawn().with_context(|| format!("starting ffmpeg ({}) — is it installed?", opts.ffmpeg.display()))?;
     let mut stdin = ff.stdin.take().context("ffmpeg stdin")?;
     let mut pix = Pixmap::new(w, h).context("allocating frame")?;
     for f in 0..frames {
-        pix.fill(tiny_skia::Color::BLACK);
-        let ctx = FrameCtx { reel, t: f as f32 / opts.fps as f32, width: w, height: h, fonts: &fonts };
+        pix.fill(if transparent { tiny_skia::Color::TRANSPARENT } else { tiny_skia::Color::BLACK });
+        let ctx = FrameCtx { reel, words: &words, t: f as f32 / fps as f32, width: w, height: h, fonts: &fonts, transparent };
         preset.draw(&ctx, &mut pix);
-        // tiny-skia stores premultiplied RGBA; all our frames are opaque, so it is plain RGBA.
         if stdin.write_all(pix.data()).is_err() {
             break; // ffmpeg exited; its stderr explains why
         }

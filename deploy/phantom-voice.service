@@ -1,0 +1,13 @@
+[Unit]
+Description=Phantom voice (Kokoro TTS + Whisper word timing)
+After=network.target
+
+[Service]
+WorkingDirectory=@REPO@/services/voice
+Environment=PHANTOM_MODELS=@MODELS@
+ExecStart=@BIN@/uv run --frozen uvicorn server:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
