@@ -115,18 +115,44 @@ pub fn render_reel(reel: &Reel, input: &RenderInput, out: &Path, opts: &RenderOp
     tracing::debug!(?cmd, "ffmpeg");
     let mut ff = cmd.spawn().with_context(|| format!("starting ffmpeg ({}) — is it installed?", opts.ffmpeg.display()))?;
     let mut stdin = ff.stdin.take().context("ffmpeg stdin")?;
-    for f in 0..frames {
+
+    // Frames are independent, so draw a batch of them at once on every core
+    // while a writer thread feeds the previous batch to ffmpeg, in order.
+    let batch = (rayon::current_num_threads() * 2).max(2) as u32;
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<Vec<u8>>>(1);
+    let writer = std::thread::spawn(move || -> bool {
+        for frames in rx {
+            for f in frames {
+                if stdin.write_all(&f).is_err() {
+                    return false; // ffmpeg exited; its stderr explains why
+                }
+            }
+        }
+        true
+    });
+    let draw = |f: u32| -> Vec<u8> {
         let mut canvas = Canvas::new(w, h);
         canvas.clear(if transparent { tiny_skia::Color::TRANSPARENT } else { tiny_skia::Color::BLACK });
         preset.draw(&mk(f as f32 / fps as f32, duration), &mut canvas);
-        if stdin.write_all(canvas.pix.data()).is_err() {
-            break; // ffmpeg exited; its stderr explains why
+        canvas.pix.take()
+    };
+    let mut done = 0u32;
+    while done < frames {
+        let end = (done + batch).min(frames);
+        let out: Vec<Vec<u8>> = {
+            use rayon::prelude::*;
+            (done..end).into_par_iter().map(draw).collect()
+        };
+        if tx.send(out).is_err() {
+            break;
         }
+        done = end;
         if let Some(cb) = &opts.on_progress {
-            cb((f + 1) as f32 / frames as f32);
+            cb(done as f32 / frames as f32);
         }
     }
-    drop(stdin);
+    drop(tx);
+    writer.join().map_err(|_| anyhow::anyhow!("frame writer panicked"))?;
     let output = ff.wait_with_output()?;
     if !output.status.success() {
         bail!("ffmpeg failed: {}", String::from_utf8_lossy(&output.stderr));
