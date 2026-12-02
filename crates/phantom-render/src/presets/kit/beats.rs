@@ -115,7 +115,22 @@ pub struct VoiceLine<'a> {
 /// `cs(fields)` without voice clips: every beat keeps its written length (plus
 /// `pause`), `vo_dur = 0` (ElevenLabs voices get the JS length estimate).
 pub fn beats(fields: &BTreeMap<String, Value>) -> Vec<Beat> {
-    beats_with_voice(fields, &|_| None)
+    beats_with_voice(fields, &|line| recorded_clip(fields, line.say))
+}
+
+/// Key the engine uses for a spoken line in the hidden `_voice` field.
+pub fn voice_key(say: &str) -> String {
+    say.replace('*', "").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// The clip the engine recorded for `say`, from the hidden `_voice` field
+/// (`{ "<voice_key>": { "dur": secs, "words": [start, ...] } }`). With it, beats
+/// stretch to fit the real voice and captions follow the spoken words.
+pub fn recorded_clip(fields: &BTreeMap<String, Value>, say: &str) -> Option<VoiceClip> {
+    let rec = fields.get("_voice")?.get(voice_key(say))?;
+    let dur = rec.get("dur")?.as_f64()? as f32;
+    let words = rec.get("words").and_then(|w| w.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64().map(|v| v as f32)).collect());
+    Some(VoiceClip { dur, words })
 }
 
 /// `$te(say, speed)`: estimated seconds for an ElevenLabs line not bought yet.

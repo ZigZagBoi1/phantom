@@ -180,6 +180,7 @@ pub fn resolve_fields(preset: &dyn Preset, reel: &Reel) -> BTreeMap<String, Valu
 pub struct SceneInfo {
     pub duration: f32,
     pub narration: Vec<Narration>,
+    pub audio: audio::AudioPlan,
 }
 
 /// Ask the reel's scene for its duration and narration (with fields resolved).
@@ -190,7 +191,9 @@ pub fn scene_info(reel: &Reel) -> anyhow::Result<SceneInfo> {
     let words = words_from_script(reel);
     let (w, h) = reel.aspect.size();
     let ctx = FrameCtx { reel, fields: &fields, words: &words, t: 0.0, duration: 0.0, width: w, height: h, fonts: &fonts, transparent: false };
-    Ok(SceneInfo { duration: preset.duration(&ctx), narration: preset.narration(&ctx) })
+    let duration = preset.duration(&ctx);
+    let ctx = FrameCtx { duration, ..ctx };
+    Ok(SceneInfo { duration, narration: preset.narration(&ctx), audio: preset.audio(&ctx) })
 }
 
 /// Render one frame of `reel` (at `t`, or 40% of the way through) to a PNG `width` px wide.

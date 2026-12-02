@@ -120,6 +120,9 @@ pub struct Reel {
     /// Values are JSON strings, numbers or booleans; missing keys use the preset default.
     #[serde(default)]
     pub fields: std::collections::BTreeMap<String, serde_json::Value>,
+    /// Result of the automatic post-render audit.
+    #[serde(default)]
+    pub audit: Option<serde_json::Value>,
 }
 
 impl Reel {
@@ -137,6 +140,7 @@ impl Reel {
             idea: String::new(),
             style: String::new(),
             fields: Default::default(),
+            audit: None,
         }
     }
 

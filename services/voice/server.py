@@ -110,6 +110,34 @@ class SpeakReq(BaseModel):
     lang: str = "en-us"
 
 
+class TranscribeReq(BaseModel):
+    path: str
+    lang: str = "en"
+
+
+@app.post("/transcribe")
+def transcribe(req: TranscribeReq):
+    """Word-timed transcript of a local audio/video file (used by Phantom's post-render audit)."""
+    import subprocess
+
+    global _last_used
+    import time
+
+    p = Path(req.path)
+    if not p.is_file():
+        raise HTTPException(404, "no such file")
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    audio = np.frombuffer(pcm, dtype=np.float32)
+    with _lock:
+        _last_used = time.time()
+        segments, _ = whisper().transcribe(audio, language=req.lang, word_timestamps=True, beam_size=5)
+        words = [{"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)}
+                 for seg in segments for w in (seg.words or [])]
+        _last_used = time.time()
+    return {"words": words, "duration": len(audio) / 16000}
+
+
 @app.get("/health")
 def health():
     import onnxruntime as ort

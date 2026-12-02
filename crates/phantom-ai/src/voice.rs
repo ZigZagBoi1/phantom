@@ -60,6 +60,17 @@ impl VoiceClient {
         Ok(self.http.get(format!("{}/voices", self.base)).send().await?.json().await?)
     }
 
+    /// Word-timed transcript of a local media file (the service must see the same path).
+    pub async fn transcribe(&self, path: &std::path::Path) -> Result<Vec<SpokenWord>> {
+        #[derive(Deserialize)]
+        struct T { words: Vec<SpokenWord> }
+        let res = self.http.post(format!("{}/transcribe", self.base)).json(&json!({ "path": path })).send().await?;
+        if !res.status().is_success() {
+            bail!("transcribe: {}", res.text().await.unwrap_or_default());
+        }
+        Ok(res.json::<T>().await?.words)
+    }
+
     /// Ask the service to free its GPU memory now.
     pub async fn unload(&self) -> Result<()> {
         self.http.post(format!("{}/unload", self.base)).send().await?;

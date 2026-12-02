@@ -1,0 +1,104 @@
+//! Post-render audit: the checks done by hand on the first ink cartoon, run
+//! automatically on every video so mistakes are caught before anyone sees them.
+//!
+//! * **Sync**: transcribe the finished video and compare when each line is heard
+//!   with when the scene shows it.
+//! * **Frozen picture**: stretches longer than 3 s where nothing on screen changes.
+//! * **Sound**: are there sound effects and a music bed in the mix?
+//! * **Script**: stage directions or brackets that slipped into captions.
+
+use std::path::Path;
+
+use anyhow::Result;
+use phantom_core::{Reel, Settings};
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct AuditReport {
+    /// No problems that a viewer would notice.
+    pub ok: bool,
+    /// Human-readable problems, worst first.
+    pub issues: Vec<String>,
+    /// Largest gap between when a line is shown and when it is heard (seconds).
+    pub max_drift: f32,
+    /// Longest stretch with a frozen picture (seconds).
+    pub longest_freeze: f32,
+    pub sfx_cues: usize,
+    pub music: bool,
+}
+
+fn norm(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).flat_map(char::to_lowercase).collect()
+}
+
+/// Audit `out`, the rendered video of `reel` (after voicing, so `_voice` is set).
+pub async fn audit(s: &Settings, reel: &Reel, out: &Path) -> Result<AuditReport> {
+    let mut r = AuditReport::default();
+    let info = phantom_render::scene_info(reel)?;
+    r.sfx_cues = info.audio.cues.len();
+    r.music = info.audio.bed.as_deref().is_some_and(|b| b != "none");
+
+    // Sync: where is each narration line actually heard?
+    if !s.voice.url.is_empty() && info.narration.iter().any(|n| !n.text.trim().is_empty()) {
+        let heard = phantom_ai::voice::VoiceClient::new(&s.voice.url).transcribe(out).await?;
+        let heard_norm: Vec<String> = heard.iter().map(|w| norm(&w.word)).collect();
+        let mut from = 0usize;
+        for n in &info.narration {
+            let first: Vec<String> = norm(&crate::spoken_text(&n.text)).split_whitespace().take(2).map(String::from).collect();
+            if first.is_empty() {
+                continue;
+            }
+            let found = (from..heard.len()).find(|&i| {
+                heard_norm[i] == first[0] && first.get(1).is_none_or(|w2| heard_norm.get(i + 1).is_some_and(|h| h == w2))
+            });
+            if let Some(i) = found {
+                let drift = heard[i].start - n.at;
+                r.max_drift = r.max_drift.max(drift.abs());
+                if drift.abs() > 0.6 {
+                    r.issues.push(format!("\"{}…\" is heard at {:.1}s but shown at {:.1}s ({:+.1}s)", first.join(" "), heard[i].start, n.at, drift));
+                }
+                from = i + 1;
+            }
+        }
+    }
+
+    // Frozen picture.
+    let fd = tokio::process::Command::new(&s.ffmpeg_path)
+        .args(["-hide_banner", "-i"])
+        .arg(out)
+        .args(["-vf", "freezedetect=n=0.002:d=3", "-map", "0:v", "-f", "null", "-"])
+        .output()
+        .await?;
+    for line in String::from_utf8_lossy(&fd.stderr).lines() {
+        if let Some(v) = line.split("freeze_duration: ").nth(1) {
+            let d: f32 = v.trim().parse().unwrap_or(0.0);
+            r.longest_freeze = r.longest_freeze.max(d);
+        }
+    }
+    if r.longest_freeze > 3.0 {
+        r.issues.push(format!("the picture is frozen for {:.1}s", r.longest_freeze));
+    }
+
+    // Sound.
+    if r.sfx_cues == 0 {
+        r.issues.push("no sound effects".into());
+    }
+    if !r.music {
+        r.issues.push("no music bed".into());
+    }
+
+    // Script.
+    for (k, v) in &reel.fields {
+        if k.starts_with('_') {
+            continue;
+        }
+        if let Some(t) = v.as_str() {
+            if t.contains('[') || t.to_lowercase().contains("end card") {
+                r.issues.push(format!("field \"{k}\" still has a stage direction"));
+            }
+        }
+    }
+
+    r.ok = r.issues.is_empty();
+    Ok(r)
+}
