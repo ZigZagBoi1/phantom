@@ -13,6 +13,9 @@ MODELS="$DATA/models"
 LLM="${PHANTOM_LLM:-qwen3:14b}"
 BIN="$HOME/.local/bin"
 export PATH="$HOME/.cargo/bin:$BIN:$PATH"
+# systemctl --user needs these when run over a non-interactive SSH session.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 
 say() { printf '\n\033[1;35m==> %s\033[0m\n' "$*"; }
 
