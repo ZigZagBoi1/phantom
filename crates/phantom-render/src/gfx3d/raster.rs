@@ -62,6 +62,10 @@ pub struct Renderer {
     /// `renderer.shadowMap.enabled`
     pub shadows: bool,
     pub shadow_type: ShadowType,
+    /// PS1/PS2-style wobble: snap projected vertices to the output pixel grid.
+    pub vertex_snap: bool,
+    /// Low-res surface noise ("dirty texture" look), 0 = off, ~0.18 = PS2 grit.
+    pub grit: f32,
 }
 
 impl Renderer {
@@ -78,6 +82,8 @@ impl Renderer {
             output_srgb: true,
             shadows: false,
             shadow_type: ShadowType::Pcf,
+            vertex_snap: false,
+            grit: 0.0,
         }
     }
     /// `renderer.setClearColor(color, alpha)`
@@ -338,7 +344,7 @@ impl<'a> Frame<'a> {
         for it in &meshes {
             let mat = scene.mat(super::scene::MatId(it.mat as usize));
             let mut tris = Vec::new();
-            emit_mesh(it, mat, &vp, sw, sh, &mut tris);
+            emit_mesh(it, mat, &vp, sw, sh, if r.vertex_snap { ss as f32 } else { 0.0 }, &mut tris);
             if mat.transparent {
                 let z = vp.transform_point(it.world.get_position()).z;
                 transp.push((it.order, z, tris));
@@ -508,6 +514,16 @@ impl<'a> Frame<'a> {
         }
         if mat.alpha_test > 0.0 && alpha < mat.alpha_test {
             return None;
+        }
+        if self.r.grit > 0.0 && !matches!(mat.kind, MaterialKind::SkyGradient { .. }) {
+            // Blocky value noise in world space: reads as a low-res, slightly dirty texture.
+            let cell = |p: f32, k: f32| (p * k).floor();
+            let h = |x: f32, y: f32, z: f32| {
+                let v = (x * 127.1 + y * 311.7 + z * 74.7).sin() * 43758.547;
+                v - v.floor()
+            };
+            let n = 0.65 * h(cell(wpos.x, 9.0), cell(wpos.y, 9.0), cell(wpos.z, 9.0)) + 0.35 * h(cell(wpos.x, 31.0), cell(wpos.y, 31.0), cell(wpos.z, 31.0));
+            base = base.scale(1.0 + self.r.grit * (n - 0.5) * 2.0);
         }
 
         let out_lin: Color;
@@ -950,7 +966,7 @@ fn clip_poly(poly: &mut Vec<CV>, tmp: &mut Vec<CV>, plane: impl Fn(&CV) -> f32) 
     std::mem::swap(poly, tmp);
 }
 
-fn emit_mesh(it: &MeshItem, mat: &Material, vp: &Mat4, sw: f32, sh: f32, out: &mut Vec<RTri>) {
+fn emit_mesh(it: &MeshItem, mat: &Material, vp: &Mat4, sw: f32, sh: f32, snap: f32, out: &mut Vec<RTri>) {
     let g = it.mesh;
     let world = it.world;
     let nm = world.normal_matrix();
@@ -998,7 +1014,9 @@ fn emit_mesh(it: &MeshItem, mat: &Material, vp: &Mat4, sw: f32, sh: f32, out: &m
             .iter()
             .map(|c| {
                 let iw = 1.0 / c[3];
-                ((c[0] * iw * 0.5 + 0.5) * sw, (1.0 - (c[1] * iw * 0.5 + 0.5)) * sh, c[2] * iw, iw)
+                let (x, y) = ((c[0] * iw * 0.5 + 0.5) * sw, (1.0 - (c[1] * iw * 0.5 + 0.5)) * sh);
+                let (x, y) = if snap > 0.0 { ((x / snap).round() * snap, (y / snap).round() * snap) } else { (x, y) };
+                (x, y, c[2] * iw, iw)
             })
             .collect();
         // facing (from the first fan triangle; the clipped polygon is planar/convex)

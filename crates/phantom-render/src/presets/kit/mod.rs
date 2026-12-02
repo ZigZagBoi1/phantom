@@ -15,6 +15,7 @@
 //! - [`sfx`]: recorded sound tables
 
 pub mod beats;
+pub mod ps2look;
 pub mod captions;
 pub mod draw;
 pub mod fields;
@@ -25,6 +26,7 @@ pub mod text;
 pub mod visuals;
 
 pub use beats::*;
+pub use ps2look::*;
 pub use captions::*;
 pub use draw::*;
 pub use fields::*;

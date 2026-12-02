@@ -500,8 +500,9 @@ fn build_stage(art: &str) -> Stage {
         let mut r = Renderer::new(300, 534);
         r.supersample = 1;
         r.set_clear_color(0x000000u32, 1.0);
-        // NOTE: the JS snapped vertices to a 150×266 grid in the vertex shader (C8,
-        // the PS2 wobble); gfx3d has no vertex hook, so the geometry is drawn unsnapped.
+        // The PS2 wobble (the JS snapped vertices in its vertex shader) and gritty surfaces.
+        r.vertex_snap = true;
+        r.grit = 0.2;
         let mat = |sc: &mut Scene, col: &str, _g: bool| sc.material(Material::lambert(col));
         let rig = build_rig(&mut sc, root, &RigOpts { seg: 6.0, outline: None, mat: &mat });
         blob_shadow(&mut sc, root, 0.45);
@@ -700,17 +701,16 @@ pub fn draw_mascot(c: &mut Canvas, f: &Frame, art: &str, b: &Beat, i: usize, loc
     });
     c.save();
     if art == "ps2" {
-        c.set_image_smoothing(false);
+        let mut small = r.pix.clone();
+        kit::ps2_grade(&mut small);
+        c.set_image_smoothing(true);
+        c.draw_image(&small, r.dx, r.dy, W, H);
+    } else {
+        c.draw_image(&r.pix, r.dx, r.dy, W, H);
     }
-    c.draw_image(&r.pix, r.dx, r.dy, W, H);
     c.restore();
     if art == "ps2" {
-        c.set_fill_style("rgba(0,0,0,0.13)");
-        let mut y = 0.0;
-        while y < H {
-            c.fill_rect(0.0, y, W, 2.0);
-            y += 6.0;
-        }
+        kit::ps2_crt(c, (f.t * 30.0) as u64);
     }
     Head { x: r.head.0 * W, y: r.head.1 * H, size: r.head_size * H }
 }

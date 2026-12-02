@@ -962,6 +962,8 @@ fn render_world(set: &str, time: &str, t: f32, looks: &[Look], actors: &[Actor],
     c.look_at(cam.at);
     let mut r = Renderer::new(w, h);
     r.supersample = if hd { 2 } else { 1 };
+    r.vertex_snap = !hd;
+    r.grit = if hd { 0.0 } else { 0.2 };
     r.set_clear_color(Color::css(clear), 1.0);
     r.shadows = true;
     r.shadow_type = ShadowType::Pcf;
@@ -1107,7 +1109,8 @@ fn top_label(c: &mut Canvas, t: &str) {
     c.set_text_baseline_str("alphabetic");
 }
 
-/// `ape`: scanlines, sparkle noise and a vignette (the PS2 look).
+/// `ape`: scanlines, sparkle noise and a vignette (v1.5.1's mild PS2 look; superseded by `kit::ps2_crt`).
+#[allow(dead_code)]
 fn ps2_filter(c: &mut Canvas, frame: u64) {
     let mut tile = Canvas::new(4, 6);
     tile.set_fill_style("rgba(0,0,0,0.10)");
@@ -1192,18 +1195,22 @@ fn draw_ps2(c: &mut Canvas, f: &kit::Frame) {
         .collect();
     let shot = a.tag_value("shot").map(String::from).unwrap_or_else(|| auto_shot(&n, i, l).to_string());
     let cam = camera_for(&shot, &spots, h, s, kit::clamp01(r / a.dur), a.has_tag("push"), last_other(&n, i, h));
-    let pix = render_world(&set, &time, s, &looks, &actors, &cam, hd);
+    let mut pix = render_world(&set, &time, s, &looks, &actors, &cam, hd);
+    if !hd {
+        kit::ps2_grade(&mut pix);
+    }
     let cm = kit::camera(a, r, kit::Rect::FRAME);
     c.save();
     if kit::camera_moved(&cm) {
         kit::apply_camera(c, &cm, kit::Rect::FRAME);
     }
-    c.set_image_smoothing(true);
-    c.draw_image(&pix, 0.0, 0.0, W, H);
-    c.restore();
-    if !hd {
-        ps2_filter(c, f.frame);
+    if hd {
+        c.set_image_smoothing(true);
+        c.draw_image(&pix, 0.0, 0.0, W, H);
+    } else {
+        kit::ps2_present(c, &pix);
     }
+    c.restore();
     top_label(c, &a.a);
     let mode = {
         let m = f.text("captions");
@@ -1215,5 +1222,8 @@ fn draw_ps2(c: &mut Canvas, f: &kit::Frame) {
         kit::word_captions(c, f, a, r, 1400.0, Some("#FFE14A"));
     }
     kit::post_effects(c, a, r);
+    if !hd {
+        kit::ps2_crt(c, f.frame);
+    }
     f.set_light(false);
 }
